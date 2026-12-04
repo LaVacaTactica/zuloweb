@@ -69,6 +69,9 @@
 
     const btn = byId('loginSubmitBtn');
     btn.disabled = true;
+    const btnText = byId('loginSubmitBtnText');
+    const label = btnText.textContent;
+    btnText.textContent = 'Comprobando…';
     show(byId('loginErrorMsg'), false);
     try {
       const res = await drive.api('login', { username, password: pass });
@@ -80,19 +83,27 @@
       } else {
         S.user = store.sessionSnapshot({ ...res.user, avatar: res.user.avatar || U.initialsAvatar(res.user.name) });
       }
+      // Se entra ya: la galería se carga dentro (con lo guardado en este dispositivo
+      // mientras tanto) en lugar de esperar a la segunda llamada al script
       S.loading = true;
-      await drive.sync(true);
-      if (!res.admin) {
-        const me = S.members.find((m) => (m.id && m.id === S.user.id) || U.same(m.name, S.user.name));
-        if (me && me.avatar) S.user.avatar = me.avatar;
-      }
       S.inspected = res.admin ? (store.allKnownNames()[0] || 'Grupo') : S.user.name;
       store.saveCache();
       enterApp();
       if (res.admin) toast('Sesión iniciada en modo administrador', 'fa-user-secret', 'danger');
       else toast(`Te damos la bienvenida, ${S.user.name}`);
+      S.initialSync = drive.sync(true).then(() => {
+        if (!S.user) return;
+        if (!res.admin) {
+          const me = S.members.find((m) => (m.id && m.id === S.user.id) || U.same(m.name, S.user.name));
+          if (me && me.avatar) { S.user.avatar = me.avatar; ui.updateHeader(); }
+        } else if (!S.inspected || S.inspected === 'Grupo') {
+          S.inspected = store.allKnownNames()[0] || 'Grupo';
+        }
+        store.saveCache();
+      });
     } finally {
       btn.disabled = false;
+      btnText.textContent = label;
     }
   }
 
