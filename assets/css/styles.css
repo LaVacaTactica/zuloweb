@@ -533,8 +533,22 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .progress__row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.78rem; margin-bottom: 8px; }
 .progress__label { color: var(--gold-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .progress__value { color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.progress__track { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-.progress__bar { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi)); transition: width 0.2s linear; }
+.progress__track { position: relative; height: 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.progress__bar { position: relative; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi)); transition: width 0.3s linear; box-shadow: 0 0 12px rgba(201, 169, 106, 0.35); overflow: hidden; }
+.progress__bar::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  transform: translateX(-100%); animation: progress-shine 1.6s ease-in-out infinite;
+}
+@keyframes progress-shine { to { transform: translateX(100%); } }
+.progress.is-indeterminate .progress__bar { width: 30% !important; animation: progress-wait 1.4s ease-in-out infinite alternate; }
+@keyframes progress-wait { from { margin-left: 0; } to { margin-left: 70%; } }
+.progress__meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 0.72rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.progress__meta:empty, .progress__meta span:empty { display: none; }
+.progress--lg { margin: 4px 0 0; }
+.progress--lg .progress__track { height: 8px; }
+.progress--lg .progress__value { font-family: var(--font-display); font-size: 1.15rem; color: var(--gold-hi); }
+@media (prefers-reduced-motion: reduce) { .progress__bar::after { animation: none; } }
 
 .file-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
 .file-grid--empty { display: block; }

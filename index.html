@@ -10,12 +10,12 @@
   <meta name="description" content="Archivo privado de los Zulo Awards: fotos, vídeos, presentaciones y recuerdos del grupo.">
   <title>Zulo Awards · Archivo del grupo</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=4">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=5">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=4">
+  <link rel="stylesheet" href="assets/css/styles.css?v=5">
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -272,6 +272,7 @@
               <span id="directUploadPercentText" class="progress__value">0%</span>
             </div>
             <div class="progress__track"><div id="directUploadProgressBar" class="progress__bar"></div></div>
+            <div class="progress__meta"><span id="directUploadBytes"></span><span id="directUploadEta"></span></div>
           </div>
         </div>
       </div>
@@ -548,8 +549,17 @@
           <textarea id="fileDescInput" class="input" rows="2" required placeholder="¿Qué contiene este archivo?"></textarea>
         </label>
 
+        <div id="addFileProgressBox" class="progress progress--lg" hidden role="status" aria-live="polite">
+          <div class="progress__row">
+            <span id="addFileStatusText" class="progress__label">Preparando…</span>
+            <span id="addFilePercentText" class="progress__value">0%</span>
+          </div>
+          <div class="progress__track"><div id="addFileProgressBar" class="progress__bar"></div></div>
+          <div class="progress__meta"><span id="addFileBytes"></span><span id="addFileEta"></span></div>
+        </div>
+
         <footer class="sheet__foot">
-          <button type="button" class="btn btn--ghost" data-close-dialog>Cancelar</button>
+          <button type="button" class="btn btn--ghost" data-close-dialog id="addFileCancelBtn">Cancelar</button>
           <button type="submit" id="submitAddFileBtn" class="btn btn--gold"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Subir al repositorio</button>
         </footer>
       </form>
@@ -785,11 +795,11 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="assets/js/config.js?v=4"></script>
-  <script src="assets/js/util.js?v=4"></script>
-  <script src="assets/js/state.js?v=4"></script>
-  <script src="assets/js/drive.js?v=4"></script>
-  <script src="assets/js/render.js?v=4"></script>
-  <script src="assets/js/app.js?v=4"></script>
+  <script src="assets/js/config.js?v=5"></script>
+  <script src="assets/js/util.js?v=5"></script>
+  <script src="assets/js/state.js?v=5"></script>
+  <script src="assets/js/drive.js?v=5"></script>
+  <script src="assets/js/render.js?v=5"></script>
+  <script src="assets/js/app.js?v=5"></script>
 </body>
 </html>

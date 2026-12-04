@@ -25,7 +25,7 @@
     if (!bytes) return 'Drive';
     const units = ['B', 'KB', 'MB', 'GB'];
     const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
-    return `${parseFloat((bytes / 1024 ** i).toFixed(1))} ${units[i]}`;
+    return `${parseFloat((bytes / 1024 ** i).toFixed(1)).toLocaleString("es-ES")} ${units[i]}`;
   }
 
   function formatDateTime(ts) {

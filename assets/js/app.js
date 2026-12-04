@@ -754,6 +754,68 @@
     byId('fileTypeInput').value = U.detectFileType(file.name, file.type);
   }
 
+
+  /* ---------- Progreso de subida ---------- */
+
+  let uploadsInFlight = 0;
+  const baseTitle = document.title;
+
+  /** Pinta una barra de progreso (ids con prefijo) con MB, velocidad y tiempo restante. */
+  function progressTracker(prefix) {
+    const box = byId(`${prefix}ProgressBox`);
+    const bar = byId(`${prefix}ProgressBar`);
+    const t0 = Date.now();
+    let speed = 0; let lastT = t0; let lastSent = 0;
+
+    const fmtTime = (s) => {
+      if (!isFinite(s) || s <= 0) return '';
+      if (s < 60) return `Quedan ${Math.max(1, Math.round(s))} s`;
+      if (s < 3600) return `Quedan ~${Math.round(s / 60)} min`;
+      const h = Math.floor(s / 3600); const m = Math.round((s % 3600) / 60);
+      return `Quedan ~${h} h ${m} min`;
+    };
+
+    const api = {
+      start(label) {
+        uploadsInFlight += 1;
+        show(box, true);
+        box.classList.add('is-indeterminate');
+        bar.style.width = '0%';
+        U.setText(`${prefix}StatusText`, label || 'Preparando…');
+        U.setText(`${prefix}PercentText`, '');
+        U.setText(`${prefix}Bytes`, ''); U.setText(`${prefix}Eta`, '');
+      },
+      label(text) { U.setText(`${prefix}StatusText`, text); },
+      update(pct, sent, total) {
+        box.classList.remove('is-indeterminate');
+        bar.style.width = `${pct}%`;
+        U.setText(`${prefix}PercentText`, `${pct}%`);
+        document.title = `${pct}% · Subiendo · ${baseTitle}`;
+        if (!sent || !total) return;
+        const now = Date.now();
+        if (now - lastT >= 1000 || sent === total) {
+          const inst = (sent - lastSent) / ((now - lastT) / 1000);
+          speed = speed ? speed * 0.7 + inst * 0.3 : inst; // media suavizada
+          lastT = now; lastSent = sent;
+        }
+        U.setText(`${prefix}Bytes`, `${U.formatBytes(sent)} de ${U.formatBytes(total)}${speed > 0 ? ` · ${U.formatBytes(speed)}/s` : ''}`);
+        U.setText(`${prefix}Eta`, sent >= total ? 'Guardando…' : (speed > 0 && now - t0 > 2000 ? fmtTime((total - sent) / speed) : ''));
+      },
+      end() {
+        uploadsInFlight = Math.max(0, uploadsInFlight - 1);
+        show(box, false);
+        box.classList.remove('is-indeterminate');
+        if (!uploadsInFlight) document.title = baseTitle;
+      },
+    };
+    return api;
+  }
+
+  // Avisa antes de cerrar la pestaña con una subida en marcha
+  window.addEventListener('beforeunload', (e) => {
+    if (uploadsInFlight) { e.preventDefault(); e.returnValue = ''; }
+  });
+
   async function submitAddFile(e) {
     e.preventDefault();
     if (!pendingRepoFile) { toast('Selecciona un archivo', 'fa-circle-exclamation', 'danger'); return; }
@@ -761,6 +823,7 @@
     const btn = byId('submitAddFileBtn');
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Subiendo…';
+    const progress = progressTracker('addFile');
 
     try {
       const file = pendingRepoFile;
@@ -768,10 +831,10 @@
       const type = byId('fileTypeInput').value;
       const description = byId('fileDescInput').value.trim();
 
-      toast('Subiendo archivo y sincronizando…', 'fa-cloud-arrow-up');
-      const outcome = await drive.upload(file, title, 'archivos', (pct) => {
-        btn.textContent = `Subiendo… ${pct}%`;
-      });
+      progress.start(`Subiendo ${file.name}…`);
+      byId('addFileCancelBtn').disabled = true;
+      const outcome = await drive.upload(file, title, 'archivos', progress.update);
+      progress.label('Sincronizando…');
       const driveId = outcome.driveId;
       const localUrl = URL.createObjectURL(file);
       const now = Date.now();
@@ -791,12 +854,16 @@
         driveFolderId: C.driveFolderId, driveId, date: U.formatDateTime(now),
       });
 
+      progress.end();
+      byId('addFileCancelBtn').disabled = false;
       ui.closeDialog('addFileModal');
       ui.renderAll();
       await drive.pushDb([driveId, title].filter(Boolean));
       await drive.sync(true);
       toast('Archivo subido y sincronizado', 'fa-check', 'ok');
     } catch (err) {
+      progress.end();
+      byId('addFileCancelBtn').disabled = false;
       btn.disabled = false;
       btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Subir al repositorio';
       toast((err && err.userMessage) || 'Error al subir el archivo', 'fa-triangle-exclamation', 'danger');
@@ -806,22 +873,17 @@
   async function uploadDirect(fileList) {
     if (!fileList || !fileList.length) return;
     const files = Array.from(fileList);
-    const box = byId('directUploadProgressBox');
-    const bar = byId('directUploadProgressBar');
     const input = byId('directRepoFileInput');
-    show(box, true);
-    bar.style.width = '0%';
+    const progress = progressTracker('directUpload');
+    progress.start('Preparando…');
     const author = (S.user && !store.isSuperAdmin()) ? S.user.name : 'Grupo';
     const changed = [];
 
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        U.setText('directUploadStatusText', `Subiendo ${file.name}${files.length > 1 ? ` (${i + 1}/${files.length})` : ''}…`);
-        const outcome = await drive.upload(file, file.name, 'archivos', (pct) => {
-          bar.style.width = `${pct}%`;
-          U.setText('directUploadPercentText', `${pct}%`);
-        });
+        progress.label(`Subiendo ${file.name}${files.length > 1 ? ` (${i + 1}/${files.length})` : ''}…`);
+        const outcome = await drive.upload(file, file.name, 'archivos', progress.update);
         const driveId = outcome.driveId;
         const localUrl = URL.createObjectURL(file);
         const description = `Subido por ${author}.`;
@@ -843,7 +905,7 @@
     } catch (err) {
       toast((err && err.userMessage) || 'Error en la subida', 'fa-triangle-exclamation', 'danger');
     } finally {
-      show(box, false);
+      progress.end();
       input.value = '';
     }
   }
@@ -1053,6 +1115,8 @@
     byId('repoMediaPlayerModal').addEventListener('close', () => { byId('playerModalBody').innerHTML = ''; });
     byId('uploadPinModal').addEventListener('close', resetUploadPin);
     byId('addFileModal').addEventListener('close', resetAddFile);
+    // Con una subida en marcha, Esc no cierra el diálogo (la barra quedaría oculta)
+    byId('addFileModal').addEventListener('cancel', (e) => { if (byId('addFileCancelBtn').disabled) e.preventDefault(); });
     byId('slideshowModal').addEventListener('close', stopSlideshow);
 
     // Acceso
