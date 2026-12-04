@@ -289,8 +289,13 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 /* ---------- 7. Cabecera ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 40;
-  background: rgba(9, 10, 14, 0.82); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
   border-bottom: 1px solid var(--line);
+}
+/* El fondo desenfocado va en un pseudo-elemento: un backdrop-filter en la propia barra
+   haría que la navegación inferior del móvil (position: fixed) quedara atrapada dentro */
+.topbar::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: rgba(9, 10, 14, 0.82); backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }
 .topbar::after {
   content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
@@ -716,8 +721,10 @@ dialog.modal--viewer { width: min(1260px, calc(100vw - 24px)); height: min(840px
   border-radius: var(--radius-xl); border: 1px solid var(--gold-line); background: var(--bg-card); box-shadow: var(--shadow-pop);
 }
 .viewer__stage { position: relative; background: #000; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-.viewer__media { width: 100%; height: 100%; display: grid; place-items: center; touch-action: pan-y; }
-.viewer__img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+/* El hueco del visor tiene tamaño fijo y la foto se encaja entera dentro (sin recortes),
+   sea vertical u horizontal, en cualquier pantalla */
+.viewer__media { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: pan-y; }
+.viewer__img { flex: 1 1 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .viewer__nav {
   position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%;
   display: grid; place-items: center; color: #fff; background: rgba(8, 9, 12, 0.55); border: 1px solid rgba(255, 255, 255, 0.16);
@@ -831,6 +838,7 @@ dialog.modal--stage::backdrop { background: #000; }
   /* Navegación inferior, como en una app */
   .tabs {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; justify-content: space-around; gap: 0;
+    justify-self: stretch; width: auto;
     padding: 6px 8px calc(6px + var(--safe-bottom));
     background: rgba(11, 13, 18, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     border-top: 1px solid var(--gold-line);
@@ -852,8 +860,13 @@ dialog.modal--stage::backdrop { background: #000; }
 
   /* El visor ocupa toda la pantalla */
   dialog.modal--viewer { width: 100vw; height: 100dvh; }
-  .viewer { grid-template-columns: 1fr; grid-template-rows: minmax(0, 46dvh) minmax(0, 1fr); border-radius: 0; border: 0; }
-  .viewer__panel { border-left: 0; border-top: 1px solid var(--gold-line); }
+  .viewer { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; border-radius: 0; border: 0; }
+  /* La foto ocupa el alto que necesita según su forma (hasta 3/4 de pantalla) y debajo,
+     desplazando, la información y los comentarios */
+  .viewer__stage { flex: none; height: clamp(240px, calc(100vw * var(--media-ratio, 1)), 74dvh); }
+  .viewer__panel { flex: 1 0 auto; border-left: 0; border-top: 1px solid var(--gold-line); }
+  .viewer__scroll { flex: none; overflow: visible; }
+  .viewer__compose { position: sticky; bottom: 0; z-index: 2; }
   .viewer__nav { width: 38px; height: 38px; }
   .viewer__nav--prev { left: 10px; }
   .viewer__nav--next { right: 10px; }
@@ -894,10 +907,9 @@ dialog.modal--stage::backdrop { background: #000; }
 .tile__play--dur span { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .tile--video .tile__img { min-height: 180px; }
 
-.viewer__video { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #000; outline: none; }
-.video-frame.viewer__video { width: min(100%, 1100px); aspect-ratio: 16 / 9; height: auto; }
+.viewer__video { flex: 1 1 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; background: #000; outline: none; }
+.video-frame.viewer__video { flex: 0 1 auto; width: 100%; height: auto; max-height: 100%; aspect-ratio: 16 / 9; }
 .video-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
-.viewer__media:has(.viewer__note) { grid-template-rows: 1fr auto; }
 .viewer__note { margin: 10px 16px 0; font-size: 0.8rem; color: var(--text-dim); text-align: center; }
 
 .slides__video { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; background: #000; }
@@ -915,7 +927,8 @@ video.dropzone__preview { width: 100%; background: #000; }
 
 /* ---------- Fecha del recuerdo ---------- */
 .datepick { display: grid; gap: 10px; }
-.segmented--sm button { padding: 7px 10px; font-size: 0.78rem; }
+.segmented--sm button { padding: 7px 8px; font-size: 0.78rem; white-space: nowrap; }
+@media (max-width: 420px) { .segmented--sm button { padding: 7px 4px; font-size: 0.72rem; } }
 .datepick__input { max-width: 260px; color-scheme: dark; }
 .viewer__when { display: grid; gap: 3px; }
 .viewer__event { color: var(--gold-hi); font-size: 0.86rem; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; }
@@ -927,3 +940,9 @@ video.dropzone__preview { width: 100%; background: #000; }
 .admin-form__msg.is-error { color: #f0a3a3; }
 .admin-user__badge { font-size: 0.68rem; color: var(--text-dim); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
 @media (max-width: 560px) { .admin-form { grid-template-columns: 1fr; } }
+
+/* Etiquetas de las tarjetas: nunca se salen; en móvil (2 columnas estrechas) solo el autor */
+.tile__top .pill { min-width: 0; overflow: hidden; white-space: nowrap; }
+.tile__top .pill span { overflow: hidden; text-overflow: ellipsis; }
+.tile__top .pill--tag { flex: 0 1 auto; text-overflow: ellipsis; }
+@media (max-width: 560px) { .tile__top .pill--tag { display: none; } }

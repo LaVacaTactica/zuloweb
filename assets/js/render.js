@@ -354,8 +354,19 @@
 
     const authorName = pin.author?.name || 'Grupo';
     const media = document.getElementById('modalMediaContainer');
-    if (store.isVideo(pin)) mountVideo(media, pin);
-    else media.innerHTML = `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;
+    // En el móvil, el hueco de la foto se adapta a su forma (vertical u horizontal)
+    const stage = media.closest('.viewer__stage');
+    const setRatio = (w, h) => { if (w && h) stage.style.setProperty('--media-ratio', Math.min(2, h / w).toFixed(4)); };
+    stage.style.setProperty('--media-ratio', store.isVideo(pin) ? '0.5625' : '1');
+    if (store.isVideo(pin)) {
+      const v = mountVideo(media, pin);
+      if (v) v.addEventListener('loadedmetadata', () => setRatio(v.videoWidth, v.videoHeight));
+    } else {
+      media.innerHTML = `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;
+      const img = media.querySelector('img');
+      const apply = () => setRatio(img.naturalWidth, img.naturalHeight);
+      if (img.complete && img.naturalWidth) apply(); else img.addEventListener('load', apply);
+    }
 
     document.getElementById('modalAuthorAvatar').src = store.avatarFor(authorName);
     U.setText('modalAuthorName', authorName);
@@ -379,6 +390,7 @@
     renderComments(pin);
     openDialog('pinDetailModal');
     document.querySelector('#pinDetailModal .viewer__scroll').scrollTop = 0;
+    document.querySelector('#pinDetailModal .viewer').scrollTop = 0;
   }
 
   /* ---------- Repositorio ---------- */
