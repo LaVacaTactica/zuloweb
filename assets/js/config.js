@@ -32,4 +32,6 @@ ZW.config = Object.freeze({
   directUploadThreshold: 20 * 1024 * 1024,
   // Lo máximo que aguanta la subida clásica por el script (base64, límite ~50 MB de Apps Script).
   bridgeMaxBytes: 35 * 1024 * 1024,
+  /** Duración máxima de un vídeo en la galería (los largos van al repositorio). */
+  galleryVideoMaxSeconds: 180,
 });

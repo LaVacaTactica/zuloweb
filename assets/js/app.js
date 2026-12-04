@@ -237,6 +237,11 @@
     const pin = store.pinById(pinId);
     if (!pin) return;
     const clean = (pin.title || 'foto_zuloweb').replace(/[^a-zA-Z0-9_-]/g, '_');
+    if (store.isVideo(pin)) {
+      const ext = (pin.rawFileName || '').split('.').pop() || 'mp4';
+      drive.download({ driveId: pin.driveId, localUrl: pin.localVideoUrl, filename: `${clean}.${ext}`, isImage: false });
+      return;
+    }
     drive.download({
       driveId: pin.driveId, localUrl: pin.fullLocalUrl, fallbackUrl: pin.mediaUrl,
       filename: `${clean}.jpg`, isImage: true,
@@ -632,17 +637,82 @@
     show(byId('uploadPreviewPlaceholder'), true);
     show(byId('uploadPreviewContainer'), false);
     byId('uploadImagePreview').removeAttribute('src');
+    const vp = byId('uploadVideoPreview');
+    vp.pause(); vp.removeAttribute('src'); vp.load();
+    show(vp, false); show(byId('uploadImagePreview'), true);
+    upload.video = null;
     U.setText('uploadFileNameText', '');
     show(byId('categoryDropdownList'), false);
     const btn = byId('submitWallPinBtn');
     btn.disabled = false;
-    btn.textContent = 'Subir foto';
+    btn.textContent = 'Subir';
+  }
+
+  /**
+   * Lee duración y saca un fotograma de portada de un vídeo local.
+   * Si el navegador no sabe decodificarlo (p. ej. algunos .mov de iPhone), devuelve lo que pueda.
+   */
+  function readVideoInfo(url) {
+    return new Promise((resolve) => {
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      let duration = 0; let done = false;
+      const finish = (poster) => {
+        if (done) return; done = true;
+        v.removeAttribute('src'); v.load();
+        resolve({ duration, poster: poster || null });
+      };
+      const timer = setTimeout(() => finish(null), 8000);
+      v.addEventListener('loadedmetadata', () => {
+        duration = isFinite(v.duration) ? v.duration : 0;
+        v.currentTime = Math.min(1, duration / 4 || 0);
+      });
+      v.addEventListener('seeked', () => {
+        clearTimeout(timer);
+        try {
+          const w = Math.min(720, v.videoWidth || 720);
+          const h = Math.round(w * ((v.videoHeight || 9) / (v.videoWidth || 16)));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(v, 0, 0, w, h);
+          finish(c.toDataURL('image/jpeg', 0.72));
+        } catch (e) { finish(null); }
+      });
+      v.addEventListener('error', () => { clearTimeout(timer); finish(null); });
+      v.src = url;
+    });
+  }
+
+  async function pickVideo(file) {
+    if (upload.previewUrl) URL.revokeObjectURL(upload.previewUrl);
+    upload.file = file;
+    upload.previewUrl = URL.createObjectURL(file);
+    upload.video = { duration: 0, poster: null, pending: true };
+    const vp = byId('uploadVideoPreview');
+    show(byId('uploadPreviewPlaceholder'), false);
+    show(byId('uploadPreviewContainer'), true);
+    show(byId('uploadImagePreview'), false);
+    show(vp, true);
+    vp.src = upload.previewUrl;
+    U.setText('uploadFileNameText', `${file.name} · ${U.formatBytes(file.size)}`);
+
+    const info = await readVideoInfo(upload.previewUrl);
+    if (upload.file !== file) return; // se eligió otro archivo mientras tanto
+    upload.video = { ...info, pending: false };
+    const max = C.galleryVideoMaxSeconds;
+    if (info.duration && info.duration > max + 1) {
+      toast(`El vídeo dura ${U.formatDuration(info.duration)}. En la galería caben hasta ${U.formatDuration(max)}; los largos, mejor en el Repositorio.`, 'fa-circle-exclamation', 'danger');
+      resetUploadPin();
+      return;
+    }
+    if (info.duration) U.setText('uploadFileNameText', `${file.name} · ${U.formatDuration(info.duration)} · ${U.formatBytes(file.size)}`);
   }
 
   function pickPhoto(file) {
     if (!file) return;
+    if (U.isValidVideoFile(file) && !U.isValidPhotoFile(file)) { pickVideo(file); return; }
     if (!U.isValidPhotoFile(file)) {
-      toast('Solo se admiten imágenes en la galería', 'fa-circle-exclamation', 'danger');
+      toast('En la galería solo caben fotos y vídeos', 'fa-circle-exclamation', 'danger');
       byId('localFileInput').value = '';
       return;
     }
@@ -651,6 +721,8 @@
     upload.previewUrl = URL.createObjectURL(file);
     show(byId('uploadPreviewPlaceholder'), false);
     show(byId('uploadPreviewContainer'), true);
+    show(byId('uploadVideoPreview'), false);
+    show(byId('uploadImagePreview'), true);
     byId('uploadImagePreview').src = upload.previewUrl;
     U.setText('uploadFileNameText', file.name);
   }
@@ -662,7 +734,9 @@
 
   async function submitUploadPin(e) {
     e.preventDefault();
-    if (!upload.file) { toast('Selecciona una imagen primero', 'fa-circle-exclamation', 'danger'); return; }
+    if (!upload.file) { toast('Elige una foto o un vídeo primero', 'fa-circle-exclamation', 'danger'); return; }
+    if (upload.video && upload.video.pending) { toast('Un momento, preparando el vídeo…', 'fa-hourglass-half'); return; }
+    if (upload.video) { submitUploadVideo(); return; }
 
     const btn = byId('submitWallPinBtn');
     btn.disabled = true;
@@ -725,8 +799,80 @@
       toast('Foto subida y sincronizada', 'fa-check', 'ok');
     } catch (err) {
       btn.disabled = false;
-      btn.textContent = 'Subir foto';
+      btn.textContent = 'Subir';
       toast((err && err.userMessage) || 'Error al subir la foto', 'fa-triangle-exclamation', 'danger');
+    }
+  }
+
+  async function submitUploadVideo() {
+    const btn = byId('submitWallPinBtn');
+    const cancel = byId('uploadPinCancelBtn');
+    btn.disabled = true; cancel.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Subiendo…';
+    const progress = progressTracker('uploadPin');
+
+    try {
+      const file = upload.file;
+      const localUrl = upload.previewUrl;
+      const { duration, poster } = upload.video;
+      const title = byId('pinTitleInput').value.trim();
+      const category = byId('pinCategoryInput').value.trim();
+      const description = byId('pinDescInput').value.trim();
+      const people = splitPeople(byId('pinPeopleInput').value);
+      registerCategory(category);
+
+      const ext = ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '')) || 'mp4';
+      const mime = file.type || (ext === 'mov' ? 'video/quicktime' : `video/${ext}`);
+      const filename = `video_${Date.now()}.${ext}`;
+      const named = new File([file], filename, { type: mime });
+
+      progress.start(`Subiendo ${file.name}…`);
+      const { driveId } = await drive.upload(named, filename, 'fotos', progress.update);
+      progress.label('Guardando…');
+
+      const now = Date.now();
+      const admin = store.isSuperAdmin();
+      const authorName = admin ? 'Grupo' : S.user.name;
+      const pin = {
+        id: `pin-${driveId || now}`,
+        driveId: driveId || null,
+        rawFileName: filename,
+        title, description, category,
+        mediaType: 'video',
+        duration: Math.round(duration || 0),
+        ratioLabel: U.formatBytes(file.size),
+        mediaUrl: driveId ? drive.thumbnailUrl(driveId) : '',
+        fullLocalUrl: null,
+        localVideoUrl: localUrl,
+        localPreviewUrl: poster,
+        folderId: C.driveFolderId,
+        author: { name: authorName, avatar: admin ? store.avatarFor('Grupo') : S.user.avatar },
+        peopleInPhoto: people,
+        timestamp: U.formatDateTime(now),
+        createdAt: now,
+        likes: [], comments: [], deletedCommentIds: [],
+      };
+      if (driveId) S.meta[driveId] = { previewDataUrl: poster };
+
+      S.category = 'all'; S.person = ''; S.query = ''; S.year = 'all'; S.media = 'all';
+      byId('searchInput').value = '';
+      show(byId('clearSearchBtn'), false);
+
+      S.pins.unshift(pin);
+      upload.keep = true; // el vídeo local se sigue usando para reproducir al instante
+      progress.end(); cancel.disabled = false;
+      ui.closeDialog('uploadPinModal');
+      ui.renderAll();
+      if (S.view !== 'wall') switchView('wall');
+
+      await drive.savePinMeta(pin);
+      await drive.sync(true);
+      toast('Vídeo subido y sincronizado', 'fa-check', 'ok');
+    } catch (err) {
+      progress.end(); cancel.disabled = false;
+      btn.disabled = false;
+      btn.textContent = 'Subir';
+      toast((err && err.userMessage) || 'Error al subir el vídeo', 'fa-triangle-exclamation', 'danger');
     }
   }
 
@@ -921,6 +1067,31 @@
   function renderSlide() {
     const pin = slides.list[slides.index];
     if (!pin) return;
+    const stage = byId('slideVideo');
+    stage.innerHTML = '';
+    show(stage, false);
+    byId('slideshowModal').querySelector('.slides').classList.remove('is-video');
+    slides.video = false;
+
+    if (store.isVideo(pin)) {
+      // Los vídeos se reproducen enteros y al terminar se pasa al siguiente recuerdo
+      slides.video = true;
+      byId('slideshowModal').querySelector('.slides').classList.add('is-video');
+      byId('slideImgA').classList.remove('is-active');
+      byId('slideImgB').classList.remove('is-active');
+      show(stage, true);
+      ui.mountVideo(stage, pin, {
+        className: 'slides__media',
+        onEnded: () => { if (slides.playing) stepSlide(1); },
+        onFallback: () => U.setText('slideAuthor', `Subido por @${pin.author?.name || 'Grupo'} · pulsa → para continuar`),
+      });
+      U.setText('slideTitle', pin.title);
+      U.setText('slideAuthor', `Subido por @${pin.author?.name || 'Grupo'}`);
+      U.setText('slideCategory', pin.category ? `#${pin.category}` : '');
+      U.setText('slideCounter', `${slides.index + 1} / ${slides.list.length}`);
+      return;
+    }
+
     const incoming = byId(slides.front === 'A' ? 'slideImgB' : 'slideImgA');
     const outgoing = byId(slides.front === 'A' ? 'slideImgA' : 'slideImgB');
     const reveal = () => {
@@ -949,7 +1120,7 @@
 
   function scheduleNext() {
     clearTimeout(slides.timer);
-    if (!slides.playing) return;
+    if (!slides.playing || slides.video) return; // un vídeo avanza solo al terminar
     slides.timer = setTimeout(() => stepSlide(1), slideDelay());
   }
 
@@ -966,6 +1137,8 @@
     btn.innerHTML = `<i class="fa-solid ${playing ? 'fa-pause' : 'fa-play'}" aria-hidden="true"></i>`;
     btn.setAttribute('aria-label', playing ? 'Pausar' : 'Reproducir');
     byId('slideProgress').style.animationPlayState = playing ? 'running' : 'paused';
+    const vid = byId('slideVideo').querySelector('video');
+    if (slides.video && vid) { if (playing) vid.play().catch(() => {}); else vid.pause(); scheduleNext(); return; }
     if (playing) renderSlide(); // reinicia el temporizador y la barra
     scheduleNext();
   }
@@ -985,6 +1158,8 @@
 
   function stopSlideshow() {
     clearTimeout(slides.timer);
+    byId('slideVideo').innerHTML = '';
+    slides.video = false;
     slides.timer = null;
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
@@ -1006,6 +1181,7 @@
     'open-profile': (el) => openProfile(el.dataset.name),
     'inspect-member': (el) => { S.inspected = el.dataset.name; ui.renderProfile(); },
 
+    'filter-media': (el) => { S.media = el.dataset.value; ui.renderWall(); },
     'filter-category': (el) => { S.category = el.dataset.value; ui.renderCategoryPills(); ui.renderWall(); },
     'filter-person': (el) => {
       const v = el.dataset.value;
@@ -1117,6 +1293,7 @@
     byId('addFileModal').addEventListener('close', resetAddFile);
     // Con una subida en marcha, Esc no cierra el diálogo (la barra quedaría oculta)
     byId('addFileModal').addEventListener('cancel', (e) => { if (byId('addFileCancelBtn').disabled) e.preventDefault(); });
+    byId('uploadPinModal').addEventListener('cancel', (e) => { if (byId('uploadPinCancelBtn').disabled) e.preventDefault(); });
     byId('slideshowModal').addEventListener('close', stopSlideshow);
 
     // Acceso
@@ -1183,7 +1360,7 @@
     byId('sortSelect').addEventListener('change', (e) => { S.sort = e.target.value; ui.renderWall(); });
     byId('yearSelect').addEventListener('change', (e) => { S.year = e.target.value; ui.renderWall(); });
     byId('resetFiltersBtn').addEventListener('click', () => {
-      S.category = 'all'; S.person = ''; S.query = ''; S.year = 'all';
+      S.category = 'all'; S.person = ''; S.query = ''; S.year = 'all'; S.media = 'all';
       search.value = ''; show(byId('clearSearchBtn'), false);
       ui.renderCategoryPills(); ui.renderPersonChips(); ui.renderYearSelect(); ui.renderWall();
     });

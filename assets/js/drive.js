@@ -13,6 +13,14 @@
   const thumbnailUrl = (id) => `https://drive.google.com/thumbnail?id=${id}&sz=w2400`;
   const embedUrl = (id) => `https://drive.google.com/file/d/${id}/preview`;
   const downloadUrl = (id) => `https://drive.google.com/uc?export=download&id=${id}`;
+  /** Archivo original servido por Drive: se reproduce en <video> sin esperar al procesado. */
+  const videoStreamUrl = (id) => `https://drive.google.com/uc?export=download&id=${id}`;
+
+  /** Portada genérica para vídeos sin fotograma (p. ej., formatos que el navegador no decodifica). */
+  const VIDEO_PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120'><defs><radialGradient id='g' cx='.5' cy='.45' r='.75'>" +
+    "<stop offset='0' stop-color='#2a2418'/><stop offset='1' stop-color='#0d0f14'/></radialGradient></defs>" +
+    "<rect width='160' height='120' fill='url(#g)'/></svg>");
 
   const bridgeQuery = (params) => {
     const q = new URLSearchParams({ key: C.inviteKey, ...params, t: Date.now() });
@@ -24,6 +32,15 @@
     const driveId = img.dataset.driveId;
     if (!driveId) return;
     const step = Number(img.dataset.fallbackStep || '0');
+
+    // Vídeos: si Drive aún no tiene miniatura, portada guardada o genérica
+    if (img.dataset.media === 'video') {
+      const preview = S.meta[driveId]?.previewDataUrl;
+      if (step === 0 && preview && img.src !== preview) { img.dataset.fallbackStep = '1'; img.src = preview; return; }
+      img.dataset.fallbackStep = '2';
+      if (img.src !== VIDEO_PLACEHOLDER) img.src = VIDEO_PLACEHOLDER;
+      return;
+    }
     const alternatives = [
       `https://lh3.googleusercontent.com/d/${driveId}=w2400`,
       `https://drive.google.com/uc?export=view&id=${driveId}`,
@@ -202,6 +219,8 @@
       description: pin.description,
       category: pin.category,
       ratioLabel: pin.ratioLabel,
+      mediaType: pin.mediaType || 'image',
+      duration: pin.duration || 0,
       authorName: pin.author?.name || 'Grupo',
       authorAvatar: pin.author?.avatar || '',
       peopleInPhoto: pin.peopleInPhoto,
@@ -286,7 +305,11 @@
       }
 
       const localPreviews = {};
-      S.pins.forEach((p) => { if (p.driveId && p.localPreviewUrl) localPreviews[p.driveId] = p.localPreviewUrl; });
+      const localVideos = {};
+      S.pins.forEach((p) => {
+        if (p.driveId && p.localPreviewUrl) localPreviews[p.driveId] = p.localPreviewUrl;
+        if (p.driveId && p.localVideoUrl) localVideos[p.driveId] = p.localVideoUrl;
+      });
 
       const pins = [];
       const files = [];
@@ -304,7 +327,8 @@
         const member = S.members.find((m) => U.same(m.name, authorName));
         const authorAvatar = U.resolveAvatar((member && member.avatar) || meta.authorAvatar, authorName);
 
-        if (subfolder === 'fotos' && type === 'image') {
+        if (subfolder === 'fotos' && (type === 'image' || type === 'video')) {
+          const isVid = type === 'video';
           const category = typeof meta.category === 'string' ? meta.category.trim() : '';
           if (category && !S.categories.some((c) => U.same(c, category))) S.categories.push(category);
 
@@ -324,10 +348,12 @@
             title: meta.title || defaultTitle,
             description: meta.description || '',
             category,
-            mediaType: 'image',
+            mediaType: isVid ? 'video' : 'image',
+            duration: Number(meta.duration) || 0,
             ratioLabel: meta.ratioLabel || U.formatBytes(Number(df.size)),
             mediaUrl: thumbnailUrl(df.id),
-            fullLocalUrl: S.fullImages[df.id] || null,
+            fullLocalUrl: isVid ? null : (S.fullImages[df.id] || null),
+            localVideoUrl: isVid ? (localVideos[df.id] || null) : null,
             localPreviewUrl: localPreviews[df.id] || meta.previewDataUrl || null,
             folderId: C.driveFolderId,
             author: { name: authorName, avatar: authorAvatar },
@@ -529,7 +555,7 @@
   }
 
   ZW.drive = {
-    thumbnailUrl, embedUrl, downloadUrl,
+    thumbnailUrl, embedUrl, downloadUrl, videoStreamUrl, VIDEO_PLACEHOLDER,
     handleImgError, pushDb, savePinMeta, getMeta, sync,
     blobToBase64, uploadViaBridge, upload, download,
   };

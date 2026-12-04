@@ -869,10 +869,46 @@ dialog.modal--stage::backdrop { background: #000; }
   .sheet { padding: 22px 18px; }
   .page-head { align-items: flex-start; }
   .search { max-width: none; flex-basis: 100%; }
-  .toolbar__selects { width: 100%; }
+  .toolbar__selects { width: 100%; flex-wrap: wrap; }
+  #mediaFilter { flex: 1 1 100%; }
   .toolbar__selects .select { flex: 1; }
   .toolbar__selects select { width: 100%; }
   .file-grid--list .file { grid-template-columns: auto 1fr; }
   .file-grid--list .file__actions { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--line); }
   .slides__caption { max-width: 88vw; }
 }
+
+
+/* ---------- Vídeos en la galería ---------- */
+.tile__play {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1; pointer-events: none;
+  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(8, 10, 14, 0.55); border: 1px solid rgba(232, 211, 160, 0.55); color: var(--gold-hi);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.3s var(--ease), background 0.3s;
+}
+.tile__play i { font-size: 1rem; margin-left: 3px; }
+.tile:hover .tile__play { transform: translate(-50%, -50%) scale(1.08); background: rgba(201, 169, 106, 0.9); color: #12100b; }
+.tile__play--dur { width: auto; height: 40px; padding: 0 16px 0 14px; gap: 8px; display: inline-flex; align-items: center; border-radius: 999px; }
+.tile__play--dur i { font-size: 0.8rem; margin-left: 0; }
+.tile__play--dur span { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.tile--video .tile__img { min-height: 180px; }
+
+.viewer__video { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #000; outline: none; }
+.video-frame.viewer__video { width: min(100%, 1100px); aspect-ratio: 16 / 9; height: auto; }
+.video-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.viewer__media:has(.viewer__note) { grid-template-rows: 1fr auto; }
+.viewer__note { margin: 10px 16px 0; font-size: 0.8rem; color: var(--text-dim); text-align: center; }
+
+.slides__video { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; background: #000; }
+.slides__video video, .slides__video .video-frame { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; }
+.slides__video .video-frame { aspect-ratio: auto; }
+.slides__video .viewer__note { position: absolute; top: 18px; left: 0; right: 0; }
+.slides.is-video .slides__progress { opacity: 0; }
+
+.dropzone__preview[hidden] { display: none; }
+video.dropzone__preview { width: 100%; background: #000; }
+.photo-card__media { position: relative; }
+.tile__play--sm { width: 40px; height: 40px; }
+.tile__play--sm i { font-size: 0.85rem; }
+#mediaFilter button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }

@@ -62,6 +62,21 @@
     return hasMime || (file.type === '' && exts.includes(ext));
   }
 
+  function isValidVideoFile(file) {
+    if (!file) return false;
+    const exts = ['mp4', 'mov', 'webm', 'm4v', 'mkv', '3gp'];
+    const ext = (file.name || '').toLowerCase().split('.').pop();
+    return Boolean(file.type && file.type.toLowerCase().startsWith('video/')) || exts.includes(ext);
+  }
+
+  /** 75 → "1:15" */
+  function formatDuration(seconds) {
+    const s = Math.round(Number(seconds) || 0);
+    if (!s) return '';
+    const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const r = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+  }
+
   /* ---------- Avatares generados en local (sin depender de servicios externos) ---------- */
 
   function initialsAvatar(name) {
@@ -119,7 +134,7 @@
 
   ZW.util = {
     $, $$, esc, norm, same, uniq, show, setText,
-    formatBytes, formatDateTime, detectFileType, isValidPhotoFile,
+    formatBytes, formatDateTime, detectFileType, isValidPhotoFile, isValidVideoFile, formatDuration,
     initialsAvatar, resolveAvatar,
     hashPassword, verifyPassword, isHashed,
   };

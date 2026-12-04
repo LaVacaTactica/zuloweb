@@ -67,6 +67,15 @@ Orden de carga: config → util → state → drive → render → app.
 - Modo gala (presentación a pantalla completa), esqueletos de carga, drag & drop de archivos, buscador, filtros por año/categoría/persona, toasts, atajos de teclado en el visor.
 - Único cambio de comportamiento deliberado: si falla la red al subir, se muestra error en vez de crear una entrada solo local.
 
+### Vídeos cortos en la galería (dic. 2026)
+
+- Se suben desde el mismo diálogo que las fotos (máx. `galleryVideoMaxSeconds` = 3 min; los largos van al Repositorio). Se guardan en `fotos/` como `video_<timestamp>.<ext>`.
+- Al elegirlo se lee la duración y se saca un fotograma de portada (JPEG ~720 px) que se guarda en `previewDataUrl`; los metadatos llevan `mediaType: 'video'` y `duration`.
+- Tarjeta con pastilla ▶ + duración; filtro Todo / Fotos / Vídeos (solo aparece si hay vídeos).
+- Reproducción: primero `<video>` con el archivo original (`uc?export=download`, va al instante y avisa al terminar); si el navegador no puede (formato no soportado o archivo >100 MB), se usa el reproductor de Drive en un iframe, que puede tardar minutos en estar listo tras subirlo.
+- Modo gala: los vídeos se reproducen enteros y al acabar pasa al siguiente; con el iframe de Drive hay que pasar a mano (→).
+- Subida por `drive.upload` (directa por trozos si >20 MB) con la misma barra de progreso que el Repositorio.
+
 ## 6. Seguridad y limitaciones conocidas
 
 1. **Cambia la contraseña del admin ya**: por defecto es igual a la clave de invitación (`prueba`). Entra como `admin`/`prueba` → editar perfil → nueva contraseña.

@@ -143,10 +143,13 @@
   function tileHTML(pin) {
     const liked = store.likedByMe(pin);
     const authorName = pin.author?.name || 'Grupo';
-    const src = store.pinImageUrl(pin);
+    const src = store.pinImageUrl(pin) || ZW.drive.VIDEO_PLACEHOLDER;
+    const video = store.isVideo(pin);
+    const dur = video ? U.formatDuration(pin.duration) : '';
     return `
-      <article class="tile" data-action="open-pin" data-id="${esc(pin.id)}" tabindex="0" role="button" aria-label="Abrir «${esc(pin.title)}»">
-        <img class="tile__img" src="${esc(src)}" alt="${esc(pin.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">
+      <article class="tile${video ? ' tile--video' : ''}" data-action="open-pin" data-id="${esc(pin.id)}" tabindex="0" role="button" aria-label="${video ? 'Ver vídeo' : 'Abrir'} «${esc(pin.title)}»">
+        <img class="tile__img" src="${esc(src)}" alt="${esc(pin.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}"${video ? ' data-media="video"' : ''}>
+        ${video ? `<span class="tile__play${dur ? ' tile__play--dur' : ''}" aria-hidden="true"><i class="fa-solid fa-play"></i>${dur ? `<span>${esc(dur)}</span>` : ''}</span>` : ''}
         <div class="tile__top">
           <button type="button" class="pill pill--author" data-action="open-profile" data-name="${esc(authorName)}" title="Ver perfil de @${esc(authorName)}">
             <img class="avatar avatar--xs" src="${esc(store.avatarFor(authorName))}" alt="" referrerpolicy="no-referrer">
@@ -163,7 +166,7 @@
               </button>
               <span class="pill"><i class="fa-regular fa-comment" aria-hidden="true"></i><span>${pin.comments.length}</span></span>
             </div>
-            <button type="button" class="pill pill--icon" data-action="download-pin" data-id="${esc(pin.id)}" title="Descargar" aria-label="Descargar foto"><i class="fa-solid fa-download" aria-hidden="true"></i></button>
+            <button type="button" class="pill pill--icon" data-action="download-pin" data-id="${esc(pin.id)}" title="Descargar" aria-label="Descargar ${video ? 'vídeo' : 'foto'}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>
           </div>
         </div>
       </article>`;
@@ -193,11 +196,16 @@
     container.removeAttribute('aria-busy');
 
     const list = store.filteredPins();
-    const filtering = Boolean(S.query || S.person || S.year !== 'all' || S.category !== 'all');
+    const filtering = Boolean(S.query || S.person || S.year !== 'all' || S.category !== 'all' || S.media !== 'all');
     const total = S.pins.length;
-    status.textContent = filtering
-      ? `Mostrando ${list.length} de ${total} ${total === 1 ? 'fotografía' : 'fotografías'}`
-      : `${total} ${total === 1 ? 'fotografía' : 'fotografías'} guardadas`;
+    const videos = S.pins.filter(store.isVideo).length;
+    const photos = total - videos;
+    const summary = [
+      photos || !videos ? `${photos} ${photos === 1 ? 'foto' : 'fotos'}` : '',
+      videos ? `${videos} ${videos === 1 ? 'vídeo' : 'vídeos'}` : '',
+    ].filter(Boolean).join(' y ');
+    status.textContent = filtering ? `Mostrando ${list.length} de ${total} recuerdos` : `${summary} guardados`;
+    renderMediaFilter(videos > 0);
     document.getElementById('startSlideshowBtn').disabled = list.length === 0;
 
     if (!list.length) {
@@ -216,6 +224,56 @@
     list.forEach((pin, i) => buckets[i % cols].push(tileHTML(pin)));
     container.innerHTML = buckets.map((cards) => `<div class="masonry__col">${cards.join('')}</div>`).join('');
     markLoadedImages(container);
+  }
+
+  /** Selector Todo / Fotos / Vídeos: solo aparece cuando hay algún vídeo. */
+  function renderMediaFilter(hasVideos) {
+    const box = document.getElementById('mediaFilter');
+    if (!box) return;
+    if (!hasVideos && S.media !== 'all') S.media = 'all';
+    show(box, hasVideos);
+    $$('button', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === S.media)));
+  }
+
+  /**
+   * Reproductor de vídeo. Primero intenta el archivo original en <video> (va al instante
+   * y permite saber cuándo termina); si el navegador no puede, usa el reproductor de Drive.
+   */
+  function mountVideo(container, pin, opts = {}) {
+    const { autoplay = true, onEnded, onFallback, className = 'viewer__video' } = opts;
+    const poster = store.pinImageUrl(pin);
+    const sources = [pin.localVideoUrl, pin.driveId ? ZW.drive.videoStreamUrl(pin.driveId) : null].filter(Boolean);
+    let idx = 0;
+
+    const useDriveFrame = () => {
+      if (!pin.driveId) { container.innerHTML = '<p class="viewer__note">No se puede reproducir este vídeo.</p>'; return; }
+      const recent = Date.now() - (Number(pin.createdAt) || 0) < 60 * 60 * 1000;
+      container.innerHTML = `
+        <div class="video-frame ${className}"><iframe src="${esc(ZW.drive.embedUrl(pin.driveId))}" title="${esc(pin.title)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>
+        ${recent ? '<p class="viewer__note">¿No se reproduce? Drive tarda unos minutos en preparar los vídeos recién subidos.</p>' : ''}`;
+      if (onFallback) onFallback();
+    };
+
+    const video = document.createElement('video');
+    video.className = className;
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    if (poster && !poster.startsWith('https://drive.google.com/thumbnail')) video.poster = poster;
+    video.addEventListener('error', () => {
+      idx += 1;
+      if (idx < sources.length) { video.src = sources[idx]; if (autoplay) video.play().catch(() => {}); }
+      else useDriveFrame();
+    });
+    if (onEnded) video.addEventListener('ended', onEnded);
+    container.innerHTML = '';
+    if (!sources.length) { useDriveFrame(); return null; }
+    container.appendChild(video);
+    video.src = sources[0];
+    if (autoplay) {
+      video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+    }
+    return video;
   }
 
   /** Marca como cargadas las imágenes que ya estaban en caché (para el fundido de entrada). */
@@ -295,8 +353,9 @@
     S.openPinId = pinId;
 
     const authorName = pin.author?.name || 'Grupo';
-    document.getElementById('modalMediaContainer').innerHTML =
-      `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;
+    const media = document.getElementById('modalMediaContainer');
+    if (store.isVideo(pin)) mountVideo(media, pin);
+    else media.innerHTML = `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;
 
     document.getElementById('modalAuthorAvatar').src = store.avatarFor(authorName);
     U.setText('modalAuthorName', authorName);
@@ -461,7 +520,8 @@
     return `
       <article class="photo-card">
         <button type="button" class="photo-card__media" data-action="open-pin" data-id="${esc(pin.id)}" aria-label="Abrir «${esc(pin.title)}»">
-          <img src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">
+          <img src="${esc(store.pinImageUrl(pin) || ZW.drive.VIDEO_PLACEHOLDER)}" alt="${esc(pin.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}"${store.isVideo(pin) ? ' data-media="video"' : ''}>
+          ${store.isVideo(pin) ? '<span class="tile__play tile__play--sm" aria-hidden="true"><i class="fa-solid fa-play"></i></span>' : ''}
           ${likedBy ? `<span class="pill pill--like is-liked photo-card__flag"><i class="fa-solid fa-heart" aria-hidden="true"></i> Le gusta a @${esc(likedBy)}</span>` : ''}
         </button>
         <div class="photo-card__body">
@@ -557,7 +617,7 @@
     commentList.innerHTML = comments.length
       ? comments.map(({ pin, comment }) => `
         <article class="comment-card" data-action="open-pin" data-id="${esc(pin.id)}" tabindex="0" role="button">
-          <img class="comment-card__thumb" src="${esc(store.pinImageUrl(pin))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">
+          <img class="comment-card__thumb" src="${esc(store.pinImageUrl(pin) || ZW.drive.VIDEO_PLACEHOLDER)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}"${store.isVideo(pin) ? ' data-media="video"' : ''}>
           <div class="comment-card__body">
             <div class="comment-card__head">
               <span>En <strong>${esc(pin.title)}</strong></span>
@@ -707,7 +767,7 @@
     openDialog, closeDialog, toast,
     updateCounters, updateHeader, setActiveTab,
     renderCategoryPills, renderPersonChips, renderYearSelect, renderWall, markLoadedImages,
-    openPin, updateLikesUI, renderComments, renderPeopleTags, setViewerTools,
+    openPin, mountVideo, updateLikesUI, renderComments, renderPeopleTags, setViewerTools,
     renderRepoTabs, renderRepoFiles, openRepoPlayer,
     renderProfile, switchProfileTab, renderUploadPeople, renderComboboxOptions,
     openEditPin, openEditFile, renderAdmin, requestDelete, renderAll, columnCount,

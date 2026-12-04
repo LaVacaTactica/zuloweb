@@ -10,12 +10,12 @@
   <meta name="description" content="Archivo privado de los Zulo Awards: fotos, vídeos, presentaciones y recuerdos del grupo.">
   <title>Zulo Awards · Archivo del grupo</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=5">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=7">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=5">
+  <link rel="stylesheet" href="assets/css/styles.css?v=7">
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -128,7 +128,7 @@
           <i class="fa-solid fa-user-secret" aria-hidden="true"></i><span class="hide-sm">Admin</span>
         </button>
         <button type="button" id="openUploadModalBtn" class="btn btn--gold btn--sm">
-          <i class="fa-solid fa-plus" aria-hidden="true"></i><span>Subir foto</span>
+          <i class="fa-solid fa-plus" aria-hidden="true"></i><span>Subir</span>
         </button>
         <button type="button" id="headerSyncNowBtn" class="btn btn--ghost btn--icon" title="Sincronizar con Google Drive" aria-label="Sincronizar con Google Drive">
           <i id="headerSyncIcon" class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
@@ -195,6 +195,11 @@
             <button type="button" id="clearSearchBtn" class="search__clear" aria-label="Borrar búsqueda" hidden><i class="fa-solid fa-xmark"></i></button>
           </label>
           <div class="toolbar__selects">
+            <div id="mediaFilter" class="segmented" role="group" aria-label="Tipo de recuerdo" hidden>
+              <button type="button" data-action="filter-media" data-value="all" aria-pressed="true">Todo</button>
+              <button type="button" data-action="filter-media" data-value="image" aria-pressed="false"><i class="fa-regular fa-image" aria-hidden="true"></i> Fotos</button>
+              <button type="button" data-action="filter-media" data-value="video" aria-pressed="false"><i class="fa-solid fa-play" aria-hidden="true"></i> Vídeos</button>
+            </div>
             <label class="select">
               <span class="sr-only">Año</span>
               <select id="yearSelect"><option value="all">Todos los años</option></select>
@@ -431,6 +436,7 @@
     <div class="slides">
       <img id="slideImgA" class="slides__img" alt="" referrerpolicy="no-referrer">
       <img id="slideImgB" class="slides__img" alt="" referrerpolicy="no-referrer">
+      <div id="slideVideo" class="slides__video" hidden></div>
       <div class="slides__caption">
         <p id="slideCategory" class="eyebrow"></p>
         <h2 id="slideTitle" class="slides__title"></h2>
@@ -455,22 +461,23 @@
     <div class="sheet sheet--lg">
       <header class="sheet__head">
         <div>
-          <h2 id="uploadPinTitle" class="sheet__title">Subir una foto</h2>
-          <p class="sheet__sub">Solo imágenes. Se guardan en alta calidad en la carpeta de fotos de Drive.</p>
+          <h2 id="uploadPinTitle" class="sheet__title">Subir una foto o un vídeo</h2>
+          <p class="sheet__sub">Fotos y vídeos cortos (hasta 3 minutos). Se guardan en calidad original en Drive.</p>
         </div>
         <button type="button" class="btn btn--ghost btn--icon" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </header>
 
       <form id="uploadPinForm" class="stack">
-        <div id="localFileUploadArea" class="dropzone dropzone--inline" tabindex="0" role="button" aria-label="Elegir imagen">
-          <input type="file" id="localFileInput" accept="image/*" hidden>
+        <div id="localFileUploadArea" class="dropzone dropzone--inline" tabindex="0" role="button" aria-label="Elegir foto o vídeo">
+          <input type="file" id="localFileInput" accept="image/*,video/*" hidden>
           <div id="uploadPreviewPlaceholder">
             <div class="dropzone__icon"><i class="fa-regular fa-image" aria-hidden="true"></i></div>
-            <p class="dropzone__title">Arrastra tu foto o pulsa para elegirla</p>
-            <p class="dropzone__text">JPG, PNG, WEBP, GIF o AVIF</p>
+            <p class="dropzone__title">Arrastra tu foto o vídeo, o pulsa para elegirlo</p>
+            <p class="dropzone__text">Fotos JPG, PNG, WEBP, GIF · Vídeos MP4, MOV, WEBM (máx. 3 min)</p>
           </div>
           <div id="uploadPreviewContainer" hidden>
             <img id="uploadImagePreview" class="dropzone__preview" alt="Vista previa">
+            <video id="uploadVideoPreview" class="dropzone__preview" muted playsinline controls preload="metadata" hidden></video>
             <p id="uploadFileNameText" class="dropzone__file"></p>
           </div>
         </div>
@@ -501,9 +508,18 @@
           <textarea id="pinDescInput" class="input" rows="2" required placeholder="Cuenta qué pasó…"></textarea>
         </label>
 
+        <div id="uploadPinProgressBox" class="progress progress--lg" hidden role="status" aria-live="polite">
+          <div class="progress__row">
+            <span id="uploadPinStatusText" class="progress__label">Preparando…</span>
+            <span id="uploadPinPercentText" class="progress__value">0%</span>
+          </div>
+          <div class="progress__track"><div id="uploadPinProgressBar" class="progress__bar"></div></div>
+          <div class="progress__meta"><span id="uploadPinBytes"></span><span id="uploadPinEta"></span></div>
+        </div>
+
         <footer class="sheet__foot">
-          <button type="button" class="btn btn--ghost" data-close-dialog>Cancelar</button>
-          <button type="submit" id="submitWallPinBtn" class="btn btn--gold">Subir foto</button>
+          <button type="button" class="btn btn--ghost" data-close-dialog id="uploadPinCancelBtn">Cancelar</button>
+          <button type="submit" id="submitWallPinBtn" class="btn btn--gold">Subir</button>
         </footer>
       </form>
     </div>
@@ -795,11 +811,11 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="assets/js/config.js?v=5"></script>
-  <script src="assets/js/util.js?v=5"></script>
-  <script src="assets/js/state.js?v=5"></script>
-  <script src="assets/js/drive.js?v=5"></script>
-  <script src="assets/js/render.js?v=5"></script>
-  <script src="assets/js/app.js?v=5"></script>
+  <script src="assets/js/config.js?v=7"></script>
+  <script src="assets/js/util.js?v=7"></script>
+  <script src="assets/js/state.js?v=7"></script>
+  <script src="assets/js/drive.js?v=7"></script>
+  <script src="assets/js/render.js?v=7"></script>
+  <script src="assets/js/app.js?v=7"></script>
 </body>
 </html>

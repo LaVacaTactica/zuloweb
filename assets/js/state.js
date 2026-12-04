@@ -28,6 +28,7 @@
     year: 'all',
     query: '',
     sort: 'newest',
+    media: 'all', // all | image | video
 
     /* Repositorio y perfiles */
     repoType: 'all',
@@ -182,6 +183,7 @@
     if (S.category === 'liked') list = list.filter((p) => p.likes.some((u) => U.same(u, me)));
     else if (S.category !== 'all') list = list.filter((p) => U.same(p.category, S.category));
 
+    if (S.media !== 'all') list = list.filter((p) => (p.mediaType || 'image') === S.media);
     if (S.year !== 'all') list = list.filter((p) => String(pinYear(p)) === String(S.year));
 
     if (S.person.trim()) {
@@ -208,8 +210,11 @@
   const pinById = (id) => S.pins.find((p) => p.id === id);
   const fileById = (id) => S.files.find((f) => f.id === id);
   const likedByMe = (pin) => !!S.user && pin.likes.some((u) => U.same(u, S.user.name));
-  const pinImageUrl = (pin) =>
-    pin.fullLocalUrl || (pin.driveId ? ZW.drive.thumbnailUrl(pin.driveId) : (pin.mediaUrl || pin.localPreviewUrl));
+  const isVideo = (pin) => pin && pin.mediaType === 'video';
+  // En los vídeos la imagen es el fotograma de portada; si aún no hay, la miniatura de Drive.
+  const pinImageUrl = (pin) => isVideo(pin)
+    ? (pin.localPreviewUrl || (pin.driveId ? ZW.drive.thumbnailUrl(pin.driveId) : ''))
+    : pin.fullLocalUrl || (pin.driveId ? ZW.drive.thumbnailUrl(pin.driveId) : (pin.mediaUrl || pin.localPreviewUrl));
 
   /** Puede el usuario actual editar/borrar algo creado por `authorName`? */
   const canManage = (authorName) => !!S.user && (U.same(authorName, S.user.name) || isSuperAdmin());
@@ -219,6 +224,6 @@
     adminState, isSuperAdmin, isHiddenName, isUserDeleted, isCategoryDeleted, applyAdminSanitization,
     loadCache, saveCache, loadSession, clearSession, sessionSnapshot,
     avatarFor, allKnownNames, allCategories, availableYears, filteredPins,
-    pinById, fileById, likedByMe, pinImageUrl, canManage,
+    pinById, fileById, likedByMe, pinImageUrl, isVideo, canManage,
   };
 })(window.ZW = window.ZW || {});
