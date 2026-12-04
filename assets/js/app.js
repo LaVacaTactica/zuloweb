@@ -726,7 +726,7 @@
     } catch (err) {
       btn.disabled = false;
       btn.textContent = 'Subir foto';
-      toast('Error al subir la foto', 'fa-triangle-exclamation', 'danger');
+      toast((err && err.userMessage) || 'Error al subir la foto', 'fa-triangle-exclamation', 'danger');
     }
   }
 
@@ -799,7 +799,7 @@
     } catch (err) {
       btn.disabled = false;
       btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Subir al repositorio';
-      toast('Error al subir el archivo', 'fa-triangle-exclamation', 'danger');
+      toast((err && err.userMessage) || 'Error al subir el archivo', 'fa-triangle-exclamation', 'danger');
     }
   }
 
@@ -841,7 +841,7 @@
       ui.renderAll();
       toast('Archivos subidos y sincronizados', 'fa-check', 'ok');
     } catch (err) {
-      toast('Error en la subida', 'fa-triangle-exclamation', 'danger');
+      toast((err && err.userMessage) || 'Error en la subida', 'fa-triangle-exclamation', 'danger');
     } finally {
       show(box, false);
       input.value = '';

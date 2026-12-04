@@ -30,4 +30,6 @@ ZW.config = Object.freeze({
 
   /** Por encima de este tamaño se intenta la subida directa a Drive (si el script la soporta). */
   directUploadThreshold: 20 * 1024 * 1024,
+  // Lo máximo que aguanta la subida clásica por el script (base64, límite ~50 MB de Apps Script).
+  bridgeMaxBytes: 35 * 1024 * 1024,
 });

@@ -69,7 +69,10 @@ function doPost(e) {
     return json({ ok: true });
   }
 
-  if (data.action === 'start_upload') return json(startUpload(root, data));
+  if (data.action === 'start_upload') {
+    try { return json(startUpload(root, data)); }
+    catch (err) { return json({ error: 'el script falló: ' + err.message }); }
+  }
   if (data.action === 'finalize_upload') return json(finalizeUpload(root, data));
 
   // Subida clásica (archivos pequeños): el archivo llega en base64.
@@ -113,7 +116,9 @@ function startUpload(root, data) {
       muteHttpExceptions: true
     }
   );
-  if (res.getResponseCode() !== 200) return { error: 'No se pudo iniciar la subida' };
+  if (res.getResponseCode() !== 200) {
+    return { error: 'Drive rechazó la subida (' + res.getResponseCode() + '): ' + res.getContentText().slice(0, 200) };
+  }
   const h = res.getAllHeaders();
   const url = h.Location || h.location;
   return url ? { uploadUrl: url } : { error: 'Drive no devolvió la URL de subida' };
@@ -133,4 +138,14 @@ function finalizeUpload(root, data) {
   } catch (err) {
     return { error: 'No encontrado' };
   }
+}
+
+/**
+ * Ejecuta esta función UNA VEZ desde el editor (elígela arriba y pulsa ▶ Ejecutar)
+ * para que Google te pida los permisos nuevos. Sin esto, la subida directa falla.
+ */
+function autorizar() {
+  DriveApp.getFolderById(ROOT_FOLDER_ID).getName();
+  UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest', { muteHttpExceptions: true });
+  Logger.log('Permisos concedidos. Ya puedes publicar una nueva versión.');
 }

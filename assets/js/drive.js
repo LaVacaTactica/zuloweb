@@ -416,13 +416,14 @@
    * token de la cuenta. Desde file:// no hay origen válido, así que se usa el puente.
    */
   async function startDirectUpload(file, name, mime, subfolder) {
-    if (!C.bridgeUrl || !location.origin || location.origin === 'null') return null;
+    if (!C.bridgeUrl || !location.origin || location.origin === 'null') return { error: 'abre la web desde su dirección de internet, no desde el archivo' };
     try {
       const data = await postBridge({
         action: 'start_upload', subfolder, filename: name, mimeType: mime, size: file.size, origin: location.origin,
       });
-      return data && data.uploadUrl ? data.uploadUrl : null;
-    } catch (e) { return null; }
+      if (data && data.uploadUrl) return { url: data.uploadUrl };
+      return { error: (data && data.error) || 'respuesta inesperada del script' };
+    } catch (e) { return { error: 'el script no respondió (¿está publicada la última versión y autorizada?)' }; }
   }
 
   async function finalizeDirectUpload(id) {
@@ -467,13 +468,20 @@
     const progress = typeof onProgress === 'function' ? onProgress : () => {};
 
     if (file.size > C.directUploadThreshold) {
-      const sessionUrl = await startDirectUpload(file, name, mime, subfolder === 'archivos' ? 'archivos' : 'fotos');
-      if (sessionUrl) {
+      const session = await startDirectUpload(file, name, mime, subfolder === 'archivos' ? 'archivos' : 'fotos');
+      let reason = session.error;
+      if (session.url) {
         try {
-          const driveId = await uploadResumable(file, mime, sessionUrl, progress);
+          const driveId = await uploadResumable(file, mime, session.url, progress);
           if (driveId) await finalizeDirectUpload(driveId);
           return { driveId, mode: 'direct' };
-        } catch (e) { /* se recurre al puente */ }
+        } catch (e) { reason = e.message || 'fallo al enviar a Drive'; }
+      }
+      // El puente no puede con archivos grandes: mejor avisar que colgar el navegador.
+      if (file.size > C.bridgeMaxBytes) {
+        const err = new Error(reason);
+        err.userMessage = `No se pudo subir (${reason}). Puedes subirlo directamente a la carpeta de Drive.`;
+        throw err;
       }
     }
 
