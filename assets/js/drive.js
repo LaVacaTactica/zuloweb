@@ -23,7 +23,7 @@
     "<rect width='160' height='120' fill='url(#g)'/></svg>");
 
   const bridgeQuery = (params) => {
-    const q = new URLSearchParams({ key: ZW.groupKey.get(), ...params, t: Date.now() });
+    const q = new URLSearchParams({ token: ZW.token.get(), ...params, t: Date.now() });
     return `${C.bridgeUrl}?${q.toString()}`;
   };
 
@@ -79,9 +79,6 @@
     const localTime = Number(local.updatedAt) || 0;
     const useRemote = remoteWinsTies ? remoteTime >= localTime : remoteTime > localTime;
     S.meta[ADMIN] = {
-      adminPassword: useRemote
-        ? (remote.adminPassword || local.adminPassword)
-        : (local.adminPassword || remote.adminPassword),
       deletedUsers: U.uniq([...(local.deletedUsers || []), ...(remote.deletedUsers || [])]),
       deletedCategories: U.uniq([...(local.deletedCategories || []), ...(remote.deletedCategories || [])]),
       updatedAt: Math.max(localTime, remoteTime),
@@ -172,7 +169,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
-          key: ZW.groupKey.get(),
+          token: ZW.token.get(),
           action: 'save_db',
           db: { users: S.members, categories: S.categories, pinMetadataMap: S.meta },
         }),
@@ -249,19 +246,26 @@
     bus.emit('sync:start', { silent });
 
     try {
-      if (!ZW.groupKey.get()) { S.loading = false; return; }
+      if (!ZW.token.get()) { S.loading = false; return; }
       const res = await fetch(bridgeQuery({}), { cache: 'no-store' });
       const data = await res.json();
       if (data && data.error) {
-        // La clave guardada ya no vale (se cambió): hay que volver a pedirla
+        // El pase ya no vale (sesión cerrada, cuenta borrada o contraseña restablecida)
         S.loading = false;
-        bus.emit('auth:key-rejected');
+        bus.emit('auth:rejected');
         return { rejected: true };
       }
 
       if (data.db) {
         if (data.db.pinMetadataMap && data.db.pinMetadataMap[ADMIN]) mergeAdminState(data.db.pinMetadataMap[ADMIN], true);
 
+        if (Array.isArray(data.db.users)) {
+          // Las cuentas las decide el script: una cuenta que existe ya no está "borrada",
+          // y una que no viene en la lista se quita (la borró el admin)
+          const st = store.adminState();
+          st.deletedUsers = st.deletedUsers.filter((n) => !data.db.users.some((u) => u && U.same(u.name, n)));
+          S.members = S.members.filter((m) => data.db.users.some((u) => u && ((m.id && u.id === m.id) || U.same(u.name, m.name))));
+        }
         if (Array.isArray(data.db.users) && data.db.users.length) {
           data.db.users.forEach((remoteUser) => {
             if (!remoteUser || !remoteUser.name) return;
@@ -431,7 +435,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
-        key: ZW.groupKey.get(), subfolder: target, folder: target,
+        token: ZW.token.get(), subfolder: target, folder: target,
         filename, mimeType, base64,
       }),
     });
@@ -443,7 +447,7 @@
     const res = await fetch(C.bridgeUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ key: ZW.groupKey.get() }, payload)),
+      body: JSON.stringify(Object.assign({ token: ZW.token.get() }, payload)),
     });
     return res.json();
   }
@@ -453,6 +457,12 @@
    * devuelve su URL (sirve para ese archivo y nada más). Nunca recibimos el
    * token de la cuenta. Desde file:// no hay origen válido, así que se usa el puente.
    */
+  /** Llamada genérica al script (iniciar sesión, cuentas, contraseñas…). */
+  async function api(action, payload = {}) {
+    try { return await postBridge({ action, ...payload }); }
+    catch (e) { return { error: 'No se pudo conectar. Revisa tu conexión.' }; }
+  }
+
   async function startDirectUpload(file, name, mime, subfolder) {
     if (!C.bridgeUrl || !location.origin || location.origin === 'null') return { error: 'abre la web desde su dirección de internet, no desde el archivo' };
     try {
@@ -569,6 +579,6 @@
   ZW.drive = {
     thumbnailUrl, embedUrl, downloadUrl, videoStreamUrl, VIDEO_PLACEHOLDER,
     handleImgError, pushDb, savePinMeta, getMeta, sync,
-    blobToBase64, uploadViaBridge, upload, download,
+    blobToBase64, uploadViaBridge, upload, download, api,
   };
 })(window.ZW = window.ZW || {});

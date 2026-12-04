@@ -43,7 +43,7 @@
     show(byId('loginScreen'), true);
     document.body.classList.add('is-locked');
     byId('loginForm').reset(); // en un equipo compartido no deben quedar datos del usuario anterior
-    setAuthMode('login');
+    show(byId('loginErrorMsg'), false);
   }
 
   function enterApp() {
@@ -52,139 +52,62 @@
     ui.renderAll();
   }
 
-  function setAuthMode(mode) {
-    S.authMode = mode;
-    show(byId('loginErrorMsg'), false);
-    const login = mode === 'login';
-    byId('tabLoginModeBtn').setAttribute('aria-selected', String(login));
-    byId('tabRegisterModeBtn').setAttribute('aria-selected', String(!login));
-    show(byId('registerFieldsWrapper'), !login);
-    updateKeyField();
-    byId('loginSubmitBtnText').textContent = login ? 'Entrar' : 'Crear cuenta';
-    byId('loginPassword').autocomplete = login ? 'current-password' : 'new-password';
-  }
-
-  /** El campo de clave se pide al registrarse o si este dispositivo aún no la tiene. */
-  function updateKeyField() {
-    show(byId('groupKeyWrapper'), S.authMode === 'register' || !ZW.groupKey.get());
-  }
-
   function authError(message) {
     byId('loginErrorText').textContent = message;
     show(byId('loginErrorMsg'), true);
   }
 
+  /**
+   * Iniciar sesión: el usuario y la contraseña los comprueba el script, que devuelve
+   * un pase personal para este dispositivo. Aquí no se guarda ninguna contraseña.
+   */
   async function submitAuth(e) {
     e.preventDefault();
     const username = byId('loginUsername').value.trim();
     const pass = byId('loginPassword').value;
-    const confirm = byId('loginConfirmPassword').value;
-    const invite = byId('registerInviteKey').value.trim();
     if (!username || !pass) { authError('Escribe tu usuario y tu contraseña.'); return; }
-
-    const needKey = S.authMode === 'register' || !ZW.groupKey.get();
-    if (needKey && !invite) { authError('Escribe la clave del grupo.'); return; }
 
     const btn = byId('loginSubmitBtn');
     btn.disabled = true;
+    show(byId('loginErrorMsg'), false);
     try {
-      if (S.initialSync) { try { await S.initialSync; } catch (err) { /* sin conexión */ } }
+      const res = await drive.api('login', { username, password: pass });
+      if (!res || res.error || !res.token) { authError((res && res.error) || 'No se pudo iniciar sesión.'); return; }
 
-      if (needKey) {
-        // La comprueba el script: si no la acepta, no se descarga nada
-        const previous = ZW.groupKey.get();
-        ZW.groupKey.set(invite);
-        S.checkingKey = true;
-        const result = await drive.sync(true);
-        S.checkingKey = false;
-        if (result && result.rejected) {
-          if (previous) ZW.groupKey.set(previous); else ZW.groupKey.clear();
-          updateKeyField();
-          authError('La clave del grupo no es correcta.');
-          return;
-        }
+      ZW.token.set(res.token);
+      if (res.admin) {
+        S.user = { id: 'superadmin-invisible', name: C.adminUsername, isAdmin: true, invisible: true, avatar: U.initialsAvatar('AD') };
+      } else {
+        S.user = store.sessionSnapshot({ ...res.user, avatar: res.user.avatar || U.initialsAvatar(res.user.name) });
       }
-
-      if (U.same(username, C.adminUsername)) await loginAdmin(pass);
-      else if (S.authMode === 'register') await registerMember(username, pass, confirm, invite);
-      else await loginMember(username, pass);
+      S.loading = true;
+      await drive.sync(true);
+      if (!res.admin) {
+        const me = S.members.find((m) => (m.id && m.id === S.user.id) || U.same(m.name, S.user.name));
+        if (me && me.avatar) S.user.avatar = me.avatar;
+      }
+      S.inspected = res.admin ? (store.allKnownNames()[0] || 'Grupo') : S.user.name;
+      store.saveCache();
+      enterApp();
+      if (res.admin) toast('Sesión iniciada en modo administrador', 'fa-user-secret', 'danger');
+      else toast(`Te damos la bienvenida, ${S.user.name}`);
     } finally {
       btn.disabled = false;
     }
   }
 
-  async function loginAdmin(pass) {
-    if (S.authMode === 'register') { authError('La cuenta admin ya está integrada. Usa «Iniciar sesión».'); return; }
-    const st = store.adminState();
-    if (!(await U.verifyPassword(pass, st.adminPassword || ZW.groupKey.get()))) {
-      authError('Contraseña de administrador incorrecta.');
-      return;
-    }
-    if (!U.isHashed(st.adminPassword)) { // migra la clave del admin a formato cifrado
-      st.adminPassword = await U.hashPassword(pass);
-      st.updatedAt = Date.now();
-      drive.pushDb([ADMIN]);
-    }
-    S.user = {
-      id: 'superadmin-invisible', name: C.adminUsername, isAdmin: true, invisible: true,
-      avatar: U.initialsAvatar('AD'),
-    };
-    S.inspected = store.allKnownNames()[0] || 'Grupo';
-    store.saveCache();
-    enterApp();
-    toast('Sesión iniciada en modo administrador', 'fa-user-secret', 'danger');
-  }
-
-  async function registerMember(username, pass, confirm, invite) {
-    if (pass !== confirm) { authError('Las contraseñas no coinciden.'); return; }
-    if (S.members.find((m) => U.same(m.name, username)) && !store.isUserDeleted(username)) {
-      authError('Ese usuario ya existe.');
-      return;
-    }
-    const st = store.adminState();
-    st.deletedUsers = st.deletedUsers.filter((u) => !U.same(u, username));
-    st.updatedAt = Date.now();
-
-    const member = {
-      id: `user-${Date.now()}`,
-      name: username,
-      password: await U.hashPassword(pass),
-      avatar: U.initialsAvatar(username),
-    };
-    S.members = S.members.filter((m) => !U.same(m.name, username));
-    S.members.push(member);
-    S.user = store.sessionSnapshot(member);
-    S.inspected = member.name;
-    store.saveCache();
-    drive.pushDb([ADMIN]);
-    enterApp();
-    toast(`Te damos la bienvenida, ${member.name}`);
-  }
-
-  async function loginMember(username, pass) {
-    const member = S.members.find((m) => U.same(m.name, username));
-    if (!member || store.isUserDeleted(username) || !(await U.verifyPassword(pass, member.password))) {
-      authError('Usuario o contraseña incorrectos.');
-      return;
-    }
-    S.user = store.sessionSnapshot(member);
-    S.inspected = member.name;
-    if (!U.isHashed(member.password)) { // migra la contraseña antigua (en claro) a formato cifrado
-      member.password = await U.hashPassword(pass);
-      store.saveCache();
-      drive.pushDb([]);
-    } else {
-      store.saveCache();
-    }
-    enterApp();
-    toast(`Te damos la bienvenida, ${member.name}`);
+  function endSession(message) {
+    ZW.token.clear();
+    store.clearSession();
+    S.user = null;
+    showLogin();
+    if (message) authError(message);
   }
 
   function logout() {
     closeUserMenu();
-    store.clearSession();
-    S.user = null;
-    showLogin();
+    drive.api('logout'); // anula el pase en el servidor (sin esperar)
+    endSession();
   }
 
   /* =====================================================================
@@ -478,6 +401,8 @@
     nameInput.disabled = store.isSuperAdmin();
     byId('editProfileNewPassInput').value = '';
     byId('editProfileConfirmPassInput').value = '';
+    byId('editProfileCurrentPassInput').value = '';
+    show(byId('editProfileCurrentPassField'), false);
     show(byId('editProfileErrorMsg'), false);
     ui.openDialog('editProfileModal');
   }
@@ -499,25 +424,25 @@
     if (S.members.some((m) => U.norm(m.name) === newLower && U.norm(m.name) !== oldLower && (!S.user.id || m.id !== S.user.id))) {
       return fail('Ese nombre de usuario ya está en uso por otro miembro.');
     }
+    const currentPass = byId('editProfileCurrentPassInput').value;
     if (newPass) {
-      if (newPass.length < 3) return fail('La nueva contraseña es demasiado corta.');
+      if (newPass.length < 4) return fail('La nueva contraseña debe tener al menos 4 caracteres.');
       if (newPass !== confirm) return fail('Las contraseñas nuevas no coinciden.');
+      if (!currentPass) return fail('Escribe tu contraseña actual para confirmar el cambio.');
     }
 
     const saveBtn = byId('saveEditProfileBtn');
     saveBtn.disabled = true;
     saveBtn.textContent = 'Guardando…';
     try {
-      const hashed = newPass ? await U.hashPassword(newPass) : null;
+      // La contraseña la cambia el script (comprueba la actual); nunca se guarda aquí
+      if (newPass) {
+        const res = await drive.api('change_password', { current: currentPass, password: newPass });
+        if (!res || res.error) return fail((res && res.error) || 'No se pudo cambiar la contraseña.');
+      }
 
       if (store.isSuperAdmin()) {
-        if (newPass) {
-          const st = store.adminState();
-          st.adminPassword = hashed;
-          st.updatedAt = Date.now();
-          await drive.pushDb([ADMIN]);
-          toast('Contraseña de administrador actualizada', 'fa-key', 'ok');
-        }
+        if (newPass) toast('Contraseña de administrador actualizada', 'fa-key', 'ok');
         ui.closeDialog('editProfileModal');
         return;
       }
@@ -531,11 +456,10 @@
       S.members.forEach((m) => {
         if ((m.id && m.id === S.user.id) || U.norm(m.name) === oldLower) {
           m.id = S.user.id; m.name = S.user.name; m.avatar = S.user.avatar;
-          if (hashed) m.password = hashed;
           found = true;
         }
       });
-      if (!found) S.members.push({ ...S.user, password: hashed || '' });
+      if (!found) S.members.push({ id: S.user.id, name: S.user.name, avatar: S.user.avatar });
 
       const touched = [];
       if (oldLower !== newLower) {
@@ -568,10 +492,44 @@
       ui.closeDialog('editProfileModal');
       ui.renderAll();
       await drive.pushDb(touched, { renamedFrom: oldLower !== newLower ? oldName : null });
-      toast('Perfil actualizado', 'fa-user-check', 'ok');
+      toast(newPass ? 'Perfil y contraseña actualizados' : 'Perfil actualizado', 'fa-user-check', 'ok');
     } finally {
       saveBtn.disabled = false;
       saveBtn.textContent = 'Guardar cambios';
+    }
+  }
+
+  /* =====================================================================
+     Admin: cuentas
+     ===================================================================== */
+
+  async function submitAdminAccount(e) {
+    e.preventDefault();
+    const mode = (e.submitter && e.submitter.dataset.mode) || 'create';
+    const username = byId('adminAccountName').value.trim();
+    const password = byId('adminAccountPass').value;
+    const msg = byId('adminAccountMsg');
+    const say = (text, error) => { msg.textContent = text; msg.classList.toggle('is-error', Boolean(error)); show(msg, true); };
+    if (!username) return say('Escribe el nombre de la cuenta.', true);
+    if (password.length < 4) return say('La contraseña debe tener al menos 4 caracteres.', true);
+
+    const buttons = $$('button', byId('adminAccountForm'));
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const res = await drive.api(mode === 'reset' ? 'set_password' : 'create_user', { username, password });
+      if (!res || res.error) return say((res && res.error) || 'No se pudo completar.', true);
+      if (mode === 'create') {
+        const st = store.adminState();
+        st.deletedUsers = st.deletedUsers.filter((u) => !U.same(u, username));
+        await drive.sync(true);
+        ui.renderAll();
+        say(`Cuenta «${username}» creada. Pásale su usuario y la contraseña «${password}».`);
+      } else {
+        say(`Contraseña de «${username}» restablecida a «${password}». Sus sesiones abiertas se han cerrado.`);
+      }
+      byId('adminAccountForm').reset();
+    } finally {
+      buttons.forEach((b) => { b.disabled = false; });
     }
   }
 
@@ -1372,16 +1330,17 @@
     byId('slideshowModal').addEventListener('close', stopSlideshow);
 
     // Acceso
-    byId('tabLoginModeBtn').addEventListener('click', () => setAuthMode('login'));
-    byId('tabRegisterModeBtn').addEventListener('click', () => setAuthMode('register'));
     byId('loginForm').addEventListener('submit', submitAuth);
     const toggleType = (btnId, inputId) => byId(btnId).addEventListener('click', () => {
       const input = byId(inputId);
       input.type = input.type === 'password' ? 'text' : 'password';
     });
     toggleType('togglePassBtn', 'loginPassword');
-    toggleType('toggleInviteKeyBtn', 'registerInviteKey');
     toggleType('toggleEditProfilePassBtn', 'editProfileNewPassInput');
+    byId('editProfileNewPassInput').addEventListener('input', (e) => show(byId('editProfileCurrentPassField'), Boolean(e.target.value)));
+
+    // Panel admin: crear cuentas y restablecer contraseñas
+    byId('adminAccountForm').addEventListener('submit', submitAdminAccount);
 
     // Navegación
     byId('navTabWall').addEventListener('click', () => switchView('wall'));
@@ -1562,17 +1521,10 @@
       ui.renderAll();
       if (!silent) toast('No se pudo sincronizar con Google Drive', 'fa-triangle-exclamation', 'danger');
     });
-    bus.on('session:ended', () => showLogin());
-    bus.on('auth:key-rejected', () => {
-      if (S.checkingKey) return; // lo gestiona el formulario de acceso
-      ZW.groupKey.clear();
-      if (S.user) {
-        store.clearSession();
-        S.user = null;
-        showLogin();
-        authError('La clave del grupo ha cambiado. Escríbela de nuevo.');
-      }
-      updateKeyField();
+    bus.on('session:ended', () => endSession('Tu cuenta ya no existe.'));
+    bus.on('auth:rejected', () => {
+      if (S.user) endSession('Tu sesión se ha cerrado. Vuelve a iniciar sesión.');
+      else ZW.token.clear();
     });
     bus.on('profile:changed', () => ui.updateHeader());
     bus.on('drive:permission-hint', () => show(byId('drivePermissionBanner'), true));
@@ -1586,15 +1538,12 @@
     store.loadCache();
     bindEvents();
     bindBus();
-    setAuthMode('login');
 
     let saved = store.loadSession();
-    if (saved && !ZW.groupKey.get()) {
-      // Sesiones de antes de que la clave dejara de estar en el código: se pide una vez
-      store.clearSession();
+    if (saved && !ZW.token.get()) {
+      // Sesiones de antes del nuevo sistema de acceso: hay que entrar una vez más
       saved = null;
-      showLogin();
-      authError('Por seguridad, escribe la clave del grupo una vez en este dispositivo.');
+      endSession('Hemos mejorado la seguridad: inicia sesión una vez más con tu usuario y contraseña.');
     } else if (saved) {
       S.user = saved;
       S.inspected = saved.name;

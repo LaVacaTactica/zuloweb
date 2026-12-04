@@ -46,7 +46,7 @@
   function adminState() {
     const key = C.adminMetaKey;
     if (!S.meta[key] || typeof S.meta[key] !== 'object') {
-      S.meta[key] = { adminPassword: '', deletedUsers: [], deletedCategories: [], updatedAt: 0 };
+      S.meta[key] = { deletedUsers: [], deletedCategories: [], updatedAt: 0 };
     }
     const st = S.meta[key];
     if (!Array.isArray(st.deletedUsers)) st.deletedUsers = [];
@@ -95,9 +95,11 @@
       const raw = localStorage.getItem(C.storageKey);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.users)) S.members = parsed.users;
+      // Las contraseñas ya no viajan a los navegadores: se borran de cachés antiguas
+      if (Array.isArray(parsed.users)) S.members = parsed.users.map(({ password, ...rest }) => rest);
       if (Array.isArray(parsed.categories)) S.categories = parsed.categories;
       if (parsed.pinMetadataMap && typeof parsed.pinMetadataMap === 'object') S.meta = parsed.pinMetadataMap;
+      if (S.meta[C.adminMetaKey]) delete S.meta[C.adminMetaKey].adminPassword;
     } catch (e) { /* caché corrupta: se ignora */ }
   }
 
@@ -127,13 +129,13 @@
 
   const clearSession = () => localStorage.removeItem(C.sessionKey);
 
-  /** Clave del grupo, guardada solo en este dispositivo. */
-  const groupKey = {
-    get: () => { try { return localStorage.getItem(C.groupKeyStorage) || ''; } catch (e) { return ''; } },
-    set: (k) => { try { localStorage.setItem(C.groupKeyStorage, k); } catch (e) { /* modo privado */ } },
-    clear: () => { try { localStorage.removeItem(C.groupKeyStorage); } catch (e) { /* nada */ } },
+  /** Pase personal que da el script al iniciar sesión (solo en este dispositivo). */
+  const token = {
+    get: () => { try { return localStorage.getItem(C.tokenStorage) || ''; } catch (e) { return ''; } },
+    set: (k) => { try { localStorage.setItem(C.tokenStorage, k); } catch (e) { /* modo privado */ } },
+    clear: () => { try { localStorage.removeItem(C.tokenStorage); localStorage.removeItem('zuloweb_group_key'); } catch (e) { /* nada */ } },
   };
-  ZW.groupKey = groupKey;
+  ZW.token = token;
 
   /* ---------- Consultas derivadas ---------- */
 

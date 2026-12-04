@@ -715,13 +715,18 @@
     users.innerHTML = names.length ? names.map((name) => {
       const photos = S.pins.filter((p) => U.same(p.author?.name, name)).length;
       const files = S.files.filter((f) => U.same(f.author, name)).length;
+      const hasAccount = S.members.some((m) => U.same(m.name, name));
       return `
         <div class="admin-user">
           <img class="avatar avatar--sm" src="${esc(store.avatarFor(name))}" alt="" referrerpolicy="no-referrer">
-          <div class="admin-user__text"><strong>@${esc(name)}</strong><small>${photos} fotos · ${files} archivos</small></div>
+          <div class="admin-user__text"><strong>@${esc(name)}${hasAccount ? '' : '<span class="admin-user__badge">sin cuenta</span>'}</strong><small>${photos} fotos · ${files} archivos</small></div>
           <button type="button" class="btn btn--danger-soft btn--sm" data-action="request-delete" data-type="user" data-id="${esc(name)}"><i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Borrar</button>
         </div>`;
     }).join('') : '<p class="muted">No hay usuarios activos.</p>';
+
+    document.getElementById('adminAccountNames').innerHTML = S.members
+      .filter((m) => m && m.name && !store.isUserDeleted(m.name))
+      .map((m) => `<option value="${esc(m.name)}"></option>`).join('');
 
     const cats = store.allCategories();
     document.getElementById('adminCategoriesListContainer').innerHTML = cats.length ? cats.map((cat) => {

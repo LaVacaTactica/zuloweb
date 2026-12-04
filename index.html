@@ -10,12 +10,12 @@
   <meta name="description" content="Archivo privado de los Zulo Awards: fotos, vídeos, presentaciones y recuerdos del grupo.">
   <title>Zulo Awards · Archivo del grupo</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=11">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=12">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=11">
+  <link rel="stylesheet" href="assets/css/styles.css?v=12">
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -41,12 +41,7 @@
       </div>
       <p class="eyebrow eyebrow--center">Edición privada</p>
       <h1 id="authTitle" class="auth__title">Zulo Awards</h1>
-      <p class="auth__lead">El archivo de recuerdos del grupo. Solo para invitados.</p>
-
-      <div class="segmented" role="tablist" aria-label="Modo de acceso">
-        <button type="button" id="tabLoginModeBtn" role="tab" aria-selected="true">Iniciar sesión</button>
-        <button type="button" id="tabRegisterModeBtn" role="tab" aria-selected="false">Crear cuenta</button>
-      </div>
+      <p class="auth__lead">El archivo de recuerdos del grupo. Entra con la cuenta que te dio el organizador.</p>
 
       <form id="loginForm" class="stack" novalidate>
         <label class="field">
@@ -65,25 +60,6 @@
             <button type="button" id="togglePassBtn" class="field__action" aria-label="Mostrar u ocultar contraseña"><i class="fa-regular fa-eye"></i></button>
           </span>
         </label>
-
-        <div id="registerFieldsWrapper" class="stack" hidden>
-          <label class="field">
-            <span class="field__label">Confirmar contraseña</span>
-            <span class="field__control">
-              <i class="fa-solid fa-check-double field__icon" aria-hidden="true"></i>
-              <input type="password" id="loginConfirmPassword" class="input input--icon" autocomplete="new-password" placeholder="••••••••">
-            </span>
-          </label>
-        </div>
-
-        <div id="groupKeyWrapper" class="field" hidden>
-          <label class="field__label field__label--gold" for="registerInviteKey">Clave del grupo <span class="field__hint">solo la primera vez en este dispositivo</span></label>
-          <span class="field__control">
-            <i class="fa-solid fa-key field__icon field__icon--gold" aria-hidden="true"></i>
-            <input type="password" id="registerInviteKey" class="input input--icon input--action input--gold" autocomplete="off" placeholder="Te la pasó el organizador">
-            <button type="button" id="toggleInviteKeyBtn" class="field__action" aria-label="Mostrar u ocultar clave"><i class="fa-regular fa-eye"></i></button>
-          </span>
-        </div>
 
         <p id="loginErrorMsg" class="alert alert--danger" role="alert" hidden>
           <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
@@ -753,6 +729,14 @@
           </span>
         </label>
 
+        <label class="field" id="editProfileCurrentPassField" hidden>
+          <span class="field__label">Contraseña actual <span class="field__hint">para confirmar el cambio</span></span>
+          <span class="field__control">
+            <i class="fa-solid fa-key field__icon" aria-hidden="true"></i>
+            <input type="password" id="editProfileCurrentPassInput" class="input input--icon" autocomplete="current-password" placeholder="••••••••">
+          </span>
+        </label>
+
         <p id="editProfileErrorMsg" class="alert alert--danger" role="alert" hidden>
           <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
           <span id="editProfileErrorText"></span>
@@ -790,6 +774,31 @@
             </label>
           </div>
           <div id="adminUsersListContainer" class="admin-list"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__head">
+            <div>
+              <h3 class="panel__title">Cuentas</h3>
+              <p class="panel__sub">Solo se puede entrar con cuentas creadas aquí. Pásale a cada uno su usuario y contraseña; luego puede cambiarla desde su perfil.</p>
+            </div>
+          </div>
+          <form id="adminAccountForm" class="admin-form" autocomplete="off">
+            <label class="field">
+              <span class="field__label">Usuario</span>
+              <input type="text" id="adminAccountName" class="input" list="adminAccountNames" maxlength="40" placeholder="Nombre de la cuenta" required>
+              <datalist id="adminAccountNames"></datalist>
+            </label>
+            <label class="field">
+              <span class="field__label">Contraseña</span>
+              <input type="text" id="adminAccountPass" class="input" minlength="4" maxlength="100" placeholder="Mínimo 4 caracteres" required>
+            </label>
+            <div class="admin-form__actions">
+              <button type="submit" class="btn btn--gold btn--sm" data-mode="create"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Crear cuenta</button>
+              <button type="submit" class="btn btn--outline btn--sm" data-mode="reset"><i class="fa-solid fa-key" aria-hidden="true"></i> Restablecer contraseña</button>
+            </div>
+          </form>
+          <p id="adminAccountMsg" class="admin-form__msg" role="status" hidden></p>
         </section>
 
         <section class="panel">
@@ -846,11 +855,11 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="assets/js/config.js?v=11"></script>
-  <script src="assets/js/util.js?v=11"></script>
-  <script src="assets/js/state.js?v=11"></script>
-  <script src="assets/js/drive.js?v=11"></script>
-  <script src="assets/js/render.js?v=11"></script>
-  <script src="assets/js/app.js?v=11"></script>
+  <script src="assets/js/config.js?v=12"></script>
+  <script src="assets/js/util.js?v=12"></script>
+  <script src="assets/js/state.js?v=12"></script>
+  <script src="assets/js/drive.js?v=12"></script>
+  <script src="assets/js/render.js?v=12"></script>
+  <script src="assets/js/app.js?v=12"></script>
 </body>
 </html>

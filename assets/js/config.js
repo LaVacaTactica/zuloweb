@@ -9,11 +9,10 @@ ZW.config = Object.freeze({
   bridgeUrl: 'https://script.google.com/macros/s/AKfycbzrEiqEhKhcWJjKp7rk850SQYSIjlmiLtgMyjxIncHtK4gXo9IngnEpzzb_tHluh-bO/exec',
 
   /*
-   * La clave del grupo NO está aquí: cada persona la escribe una vez al entrar y se guarda
-   * solo en su dispositivo. El script la comprueba contra sus propiedades privadas.
-   * La carpeta de Drive tampoco: la conoce solo el script.
+   * No hay ninguna clave aquí: cada persona entra con su usuario y contraseña, el script
+   * los comprueba y le da a su dispositivo un pase personal, que se guarda en esta clave.
    */
-  groupKeyStorage: 'zuloweb_group_key',
+  tokenStorage: 'zuloweb_session_token',
 
   /** Claves de localStorage (se mantienen las de la versión anterior para no perder sesiones). */
   storageKey: 'zuloweb_clean_prod_v3',

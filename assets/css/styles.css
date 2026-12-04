@@ -919,3 +919,11 @@ video.dropzone__preview { width: 100%; background: #000; }
 .datepick__input { max-width: 260px; color-scheme: dark; }
 .viewer__when { display: grid; gap: 3px; }
 .viewer__event { color: var(--gold-hi); font-size: 0.86rem; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---------- Panel admin: cuentas ---------- */
+.admin-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.admin-form__actions { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; }
+.admin-form__msg { margin-top: 12px; font-size: 0.85rem; color: var(--gold-hi); }
+.admin-form__msg.is-error { color: #f0a3a3; }
+.admin-user__badge { font-size: 0.68rem; color: var(--text-dim); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
+@media (max-width: 560px) { .admin-form { grid-template-columns: 1fr; } }
