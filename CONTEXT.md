@@ -39,8 +39,9 @@ Orden de carga: config → util → state → drive → render → app.
 - `GET` → `{ db: { users, categories, pinMetadataMap }, fotos: [...], archivos: [...] }`
 - `POST { action: 'save_db', db }` → guarda la base de datos.
 - `POST { key, folderId, subfolder, folder, filename, mimeType, base64 }` → sube un archivo, devuelve `{ id }`.
-- `POST { action: 'get_file', ... }` → descarga.
-- Opcional: `get_upload_token` para subida directa resumable (ver §6).
+- `POST { action: 'start_upload', subfolder, filename, mimeType, size, origin }` → `{ uploadUrl }` (subida directa, ver §6).
+- `POST { action: 'finalize_upload', id }` → comparte el archivo con enlace.
+- Todas las peticiones llevan `key`.
 - Clave compartida de invitación: `ZW.config.inviteKey` (actualmente `prueba`).
 - Carpeta de Drive: `1O76sINroVFYDOorAWeHrXdHlUtsNcdxI`.
 
@@ -71,17 +72,8 @@ Orden de carga: config → util → state → drive → render → app.
 1. **Cambia la contraseña del admin ya**: por defecto es igual a la clave de invitación (`prueba`). Entra como `admin`/`prueba` → editar perfil → nueva contraseña.
 2. La clave de invitación y la URL del bridge viven en el código del cliente: sirven para mantener fuera a curiosos, no son seguridad real. El hash en cliente es solo una mitigación parcial.
 3. Clientes antiguos abiertos durante la transición podrían reescribir contraseñas en texto plano.
-4. Subidas grandes (vídeos caseros) por el bridge en base64 pueden chocar con los límites de Apps Script (~50 MB por petición, 6 min de ejecución). Para archivos grandes hay una ruta opcional de subida directa (`directUploadThreshold` = 20 MB) que requiere añadir una acción `get_upload_token` al Apps Script (sin probar):
-
-```js
-// En doPost del Apps Script
-if (data.action === 'get_upload_token') {
-  if (data.key !== INVITE_KEY) return json({ error: 'forbidden' });
-  return json({ token: ScriptApp.getOAuthToken() });
-}
-```
-
-Esa ruta usa subida resumable a la API de Drive con ese token. Si prefieres no complicarlo: sube los vídeos pesados directamente a la carpeta de Drive; aparecerán en el repositorio al sincronizar.
+4. Subidas grandes: el puente en base64 admite ~35 MB reales (límite de ~50 MB de Apps Script). Por encima de 20 MB la web usa **subida directa por trozos**: llama a `start_upload` y el script abre una sesión de subida en Drive para ese único archivo y devuelve solo su URL. Al terminar, `finalize_upload` lo comparte con enlace. El token de la cuenta **nunca** sale del script. (Una versión anterior devolvía el token OAuth con `get_upload_token` sin pedir clave: daba acceso a todo el Drive del dueño. Eliminado en dic. 2026.) La subida directa solo funciona desde los orígenes de `ALLOWED_ORIGINS` (GitHub Pages); abriendo el archivo en local se usa el puente.
+5. El código del script vive en `apps-script/Codigo.gs`. Tras cambiarlo: Implementar → Gestionar implementaciones → editar → Nueva versión (la URL no cambia).
 
 ## 7. Cómo probar
 

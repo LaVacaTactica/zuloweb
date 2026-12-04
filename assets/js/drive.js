@@ -401,15 +401,32 @@
     return data.id || null;
   }
 
-  /** Opcional: si el script entrega un token, los archivos grandes se suben directos a Drive por trozos. */
-  async function getUploadCredentials(subfolder) {
+  async function postBridge(payload) {
+    const res = await fetch(C.bridgeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ key: C.inviteKey }, payload)),
+    });
+    return res.json();
+  }
+
+  /**
+   * Subida directa: el script abre una sesión de subida en Drive y solo nos
+   * devuelve su URL (sirve para ese archivo y nada más). Nunca recibimos el
+   * token de la cuenta. Desde file:// no hay origen válido, así que se usa el puente.
+   */
+  async function startDirectUpload(file, name, mime, subfolder) {
+    if (!C.bridgeUrl || !location.origin || location.origin === 'null') return null;
     try {
-      const res = await fetch(bridgeQuery({ action: 'get_upload_token', subfolder, folderId: C.driveFolderId }));
-      const data = await res.json();
-      const token = data && (data.token || data.accessToken);
-      if (token) return { token, folderId: data.archivosFolderId || data.folderId || C.driveFolderId };
-    } catch (e) { /* el script no soporta subida directa */ }
-    return null;
+      const data = await postBridge({
+        action: 'start_upload', subfolder, filename: name, mimeType: mime, size: file.size, origin: location.origin,
+      });
+      return data && data.uploadUrl ? data.uploadUrl : null;
+    } catch (e) { return null; }
+  }
+
+  async function finalizeDirectUpload(id) {
+    try { await postBridge({ action: 'finalize_upload', id }); } catch (e) { /* la vista previa puede tardar */ }
   }
 
   function putChunk(url, chunk, start, total, mime, onProgress) {
@@ -430,19 +447,7 @@
     });
   }
 
-  async function uploadResumable(file, name, mime, creds, onProgress) {
-    const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id&supportsAllDrives=true', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${creds.token}`,
-        'Content-Type': 'application/json; charset=UTF-8',
-        'X-Upload-Content-Type': mime,
-        'X-Upload-Content-Length': String(file.size),
-      },
-      body: JSON.stringify({ name, mimeType: mime, parents: [creds.folderId] }),
-    });
-    const sessionUrl = init.headers.get('Location');
-    if (!init.ok || !sessionUrl) throw new Error('No se pudo iniciar la subida directa');
+  async function uploadResumable(file, mime, sessionUrl, onProgress) {
 
     const CHUNK = 8 * 1024 * 1024; // múltiplo de 256 KiB, exigido por Drive
     for (let start = 0; start < file.size; start += CHUNK) {
@@ -461,11 +466,12 @@
     const mime = file.type || 'application/octet-stream';
     const progress = typeof onProgress === 'function' ? onProgress : () => {};
 
-    if (subfolder === 'archivos' && file.size > C.directUploadThreshold) {
-      const creds = await getUploadCredentials(subfolder);
-      if (creds) {
+    if (file.size > C.directUploadThreshold) {
+      const sessionUrl = await startDirectUpload(file, name, mime, subfolder === 'archivos' ? 'archivos' : 'fotos');
+      if (sessionUrl) {
         try {
-          const driveId = await uploadResumable(file, name, mime, creds, progress);
+          const driveId = await uploadResumable(file, mime, sessionUrl, progress);
+          if (driveId) await finalizeDirectUpload(driveId);
           return { driveId, mode: 'direct' };
         } catch (e) { /* se recurre al puente */ }
       }
