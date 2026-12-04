@@ -47,6 +47,8 @@
 
 /* ---------- 2. Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
+/* Nada puede ensanchar la página: así el móvil nunca deja «alejar» y ver huecos */
+html, body { overflow-x: clip; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--topbar-h) + 12px); }
 body {
   margin: 0;
@@ -386,6 +388,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .toolbar__row--end { justify-content: flex-end; }
 .toolbar__selects { display: flex; gap: 10px; }
 .toolbar__people { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.toolbar__people .chips { flex: 1 1 auto; }
 .toolbar__label { font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-mute); white-space: nowrap; }
 .toolbar__label i { color: var(--gold); margin-right: 6px; }
 
@@ -399,7 +402,9 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 }
 .search__clear:hover { color: var(--gold-hi); background: rgba(255, 255, 255, 0.06); }
 
-.chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; scrollbar-width: none; align-items: center; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; scrollbar-width: none; align-items: center; min-width: 0; max-width: 100%; }
+.chips > * { flex-shrink: 0; }
+.chips--wrap > * { flex-shrink: 1; }
 .chips::-webkit-scrollbar { display: none; }
 .chips--wrap { flex-wrap: wrap; overflow: visible; }
 .chips--small { gap: 6px; }
@@ -852,7 +857,7 @@ dialog.modal--stage::backdrop { background: #000; }
   .toast { bottom: calc(var(--nav-h) + 16px + var(--safe-bottom)); right: 16px; left: 16px; max-width: none; }
 
   .masonry, .masonry__col { gap: 12px; }
-  .toolbar__people { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .toolbar__people { align-items: stretch; flex-direction: column; gap: 8px; }
   .profile { padding: 22px; }
   .profile__stats { grid-template-columns: repeat(2, 1fr); }
   .comment-grid { grid-template-columns: 1fr; }
