@@ -387,6 +387,7 @@
   const splitPeople = (raw) => (raw.trim() ? raw.split(',').map((s) => s.trim()).filter(Boolean) : []);
 
   function registerCategory(name) {
+    name = U.cleanCategory(name);
     if (!name) return;
     const st = store.adminState();
     st.deletedCategories = st.deletedCategories.filter((c) => !U.same(c, name));
@@ -400,10 +401,11 @@
     const id = pin.id;
 
     pin.title = byId('editPinTitleInput').value.trim();
-    pin.category = byId('editPinCategoryInput').value.trim();
+    pin.category = U.cleanCategory(byId('editPinCategoryInput').value);
     registerCategory(pin.category);
     pin.description = byId('editPinDescInput').value.trim();
     pin.peopleInPhoto = splitPeople(byId('editPinPeopleInput').value);
+    pin.eventDate = datePicker.read('editPin');
 
     if (store.isSuperAdmin()) {
       const author = byId('editPinAuthorInput').value.trim() || 'Grupo';
@@ -624,6 +626,54 @@
   }
 
   /* =====================================================================
+     Selector de fecha del recuerdo (No lo sé / Año / Mes / Día exacto)
+     ===================================================================== */
+
+  const datePicker = {
+    setPrecision(pre, precision) {
+      const box = byId(`${pre}DatePick`);
+      box.dataset.precision = precision;
+      $$('[data-action="date-precision"]', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === precision)));
+      show(byId(`${pre}DateYear`), precision === 'year');
+      show(byId(`${pre}DateMonth`), precision === 'month');
+      show(byId(`${pre}DateDay`), precision === 'day');
+    },
+    /** Al cambiar de precisión se conserva lo que ya se sabía (p. ej. el año). */
+    switchPrecision(pre, precision) {
+      const current = datePicker.read(pre);
+      datePicker.setPrecision(pre, precision);
+      if (!current) return;
+      const [y, m] = current.split('-');
+      if (precision === 'year') byId(`${pre}DateYear`).value = y;
+      if (precision === 'month' && !byId(`${pre}DateMonth`).value) byId(`${pre}DateMonth`).value = `${y}-${m || '01'}`;
+      if (precision === 'day' && !byId(`${pre}DateDay`).value && m) byId(`${pre}DateDay`).value = `${y}-${m}-01`;
+      const input = byId({ year: `${pre}DateYear`, month: `${pre}DateMonth`, day: `${pre}DateDay` }[precision] || '');
+      if (input) input.focus();
+    },
+    set(pre, value) {
+      const v = U.cleanEventDate(value);
+      ['Year', 'Month', 'Day'].forEach((k) => { byId(`${pre}Date${k}`).value = ''; });
+      const parts = v ? v.split('-').length : 0;
+      const precision = ['none', 'year', 'month', 'day'][parts];
+      if (parts === 1) byId(`${pre}DateYear`).value = v;
+      if (parts === 2) byId(`${pre}DateMonth`).value = v;
+      if (parts === 3) byId(`${pre}DateDay`).value = v;
+      datePicker.setPrecision(pre, precision);
+    },
+    read(pre) {
+      const precision = byId(`${pre}DatePick`).dataset.precision;
+      if (precision === 'year') {
+        const y = parseInt(byId(`${pre}DateYear`).value, 10);
+        return y >= 1950 && y <= 2100 ? String(y) : '';
+      }
+      if (precision === 'month') return U.cleanEventDate(byId(`${pre}DateMonth`).value);
+      if (precision === 'day') return U.cleanEventDate(byId(`${pre}DateDay`).value);
+      return '';
+    },
+  };
+  ZW.datePicker = datePicker;
+
+  /* =====================================================================
      Subida de fotos
      ===================================================================== */
 
@@ -641,6 +691,7 @@
     vp.pause(); vp.removeAttribute('src'); vp.load();
     show(vp, false); show(byId('uploadImagePreview'), true);
     upload.video = null;
+    datePicker.set('pin', '');
     U.setText('uploadFileNameText', '');
     show(byId('categoryDropdownList'), false);
     const btn = byId('submitWallPinBtn');
@@ -746,9 +797,10 @@
       const file = upload.file;
       const localUrl = upload.previewUrl;
       const title = byId('pinTitleInput').value.trim();
-      const category = byId('pinCategoryInput').value.trim();
+      const category = U.cleanCategory(byId('pinCategoryInput').value);
       const description = byId('pinDescInput').value.trim();
       const people = splitPeople(byId('pinPeopleInput').value);
+      const eventDate = datePicker.read('pin');
       registerCategory(category);
 
       const mime = file.type || 'image/jpeg';
@@ -770,6 +822,7 @@
         rawFileName: filename,
         title, description, category,
         mediaType: 'image',
+        eventDate,
         ratioLabel: 'Original',
         mediaUrl: driveId ? drive.thumbnailUrl(driveId) : localUrl,
         fullLocalUrl: localUrl,
@@ -816,9 +869,10 @@
       const localUrl = upload.previewUrl;
       const { duration, poster } = upload.video;
       const title = byId('pinTitleInput').value.trim();
-      const category = byId('pinCategoryInput').value.trim();
+      const category = U.cleanCategory(byId('pinCategoryInput').value);
       const description = byId('pinDescInput').value.trim();
       const people = splitPeople(byId('pinPeopleInput').value);
+      const eventDate = datePicker.read('pin');
       registerCategory(category);
 
       const ext = ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '')) || 'mp4';
@@ -839,6 +893,7 @@
         rawFileName: filename,
         title, description, category,
         mediaType: 'video',
+        eventDate,
         duration: Math.round(duration || 0),
         ratioLabel: U.formatBytes(file.size),
         mediaUrl: driveId ? drive.thumbnailUrl(driveId) : '',
@@ -1086,7 +1141,7 @@
         onFallback: () => U.setText('slideAuthor', `Subido por @${pin.author?.name || 'Grupo'} · pulsa → para continuar`),
       });
       U.setText('slideTitle', pin.title);
-      U.setText('slideAuthor', `Subido por @${pin.author?.name || 'Grupo'}`);
+      U.setText('slideAuthor', [U.formatEventDate(pin.eventDate), `Subido por @${pin.author?.name || 'Grupo'}`].filter(Boolean).join(' · '));
       U.setText('slideCategory', pin.category ? `#${pin.category}` : '');
       U.setText('slideCounter', `${slides.index + 1} / ${slides.list.length}`);
       return;
@@ -1107,7 +1162,7 @@
     if (incoming.complete && incoming.naturalWidth) reveal();
 
     U.setText('slideTitle', pin.title);
-    U.setText('slideAuthor', `Subido por @${pin.author?.name || 'Grupo'}`);
+    U.setText('slideAuthor', [U.formatEventDate(pin.eventDate), `Subido por @${pin.author?.name || 'Grupo'}`].filter(Boolean).join(' · '));
     U.setText('slideCategory', pin.category ? `#${pin.category}` : '');
     U.setText('slideCounter', `${slides.index + 1} / ${slides.list.length}`);
 
@@ -1181,6 +1236,7 @@
     'open-profile': (el) => openProfile(el.dataset.name),
     'inspect-member': (el) => { S.inspected = el.dataset.name; ui.renderProfile(); },
 
+    'date-precision': (el) => datePicker.switchPrecision(el.dataset.target, el.dataset.value),
     'filter-media': (el) => { S.media = el.dataset.value; ui.renderWall(); },
     'filter-category': (el) => { S.category = el.dataset.value; ui.renderCategoryPills(); ui.renderWall(); },
     'filter-person': (el) => {

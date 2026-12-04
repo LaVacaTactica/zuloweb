@@ -220,6 +220,7 @@
       category: pin.category,
       ratioLabel: pin.ratioLabel,
       mediaType: pin.mediaType || 'image',
+      eventDate: U.cleanEventDate(pin.eventDate),
       duration: pin.duration || 0,
       authorName: pin.author?.name || 'Grupo',
       authorAvatar: pin.author?.avatar || '',
@@ -329,7 +330,7 @@
 
         if (subfolder === 'fotos' && (type === 'image' || type === 'video')) {
           const isVid = type === 'video';
-          const category = typeof meta.category === 'string' ? meta.category.trim() : '';
+          const category = U.cleanCategory(meta.category);
           if (category && !S.categories.some((c) => U.same(c, category))) S.categories.push(category);
 
           const createdAt = Number(meta.createdAt) || Number(df.updated) || Date.now();
@@ -350,6 +351,7 @@
             category,
             mediaType: isVid ? 'video' : 'image',
             duration: Number(meta.duration) || 0,
+            eventDate: U.cleanEventDate(meta.eventDate),
             ratioLabel: meta.ratioLabel || U.formatBytes(Number(df.size)),
             mediaUrl: thumbnailUrl(df.id),
             fullLocalUrl: isVid ? null : (S.fullImages[df.id] || null),

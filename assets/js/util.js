@@ -62,6 +62,31 @@
     return hasMime || (file.type === '' && exts.includes(ext));
   }
 
+  /** "General" no es una categoría: es la vista con todo. Se guarda como «sin categoría». */
+  const GENERAL = 'General';
+  const cleanCategory = (c) => {
+    const v = String(c || '').trim().replace(/^#+/, '').trim();
+    return v.toLowerCase() === GENERAL.toLowerCase() ? '' : v;
+  };
+
+  /* ---------- Fecha del recuerdo: "2019", "2019-03" o "2019-03-14" ---------- */
+
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+  function cleanEventDate(v) {
+    const s = String(v || '').trim();
+    return /^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/.test(s) ? s : '';
+  }
+
+  function formatEventDate(v) {
+    const s = cleanEventDate(v);
+    if (!s) return '';
+    const [y, m, d] = s.split('-');
+    if (d) return `${Number(d)} de ${MONTHS[Number(m) - 1]} de ${y}`;
+    if (m) return `${MONTHS[Number(m) - 1].replace(/^./, (c) => c.toUpperCase())} de ${y}`;
+    return `Año ${y}`;
+  }
+
   function isValidVideoFile(file) {
     if (!file) return false;
     const exts = ['mp4', 'mov', 'webm', 'm4v', 'mkv', '3gp'];
@@ -134,7 +159,7 @@
 
   ZW.util = {
     $, $$, esc, norm, same, uniq, show, setText,
-    formatBytes, formatDateTime, detectFileType, isValidPhotoFile, isValidVideoFile, formatDuration,
+    formatBytes, formatDateTime, detectFileType, isValidPhotoFile, isValidVideoFile, formatDuration, GENERAL, cleanCategory, cleanEventDate, formatEventDate,
     initialsAvatar, resolveAvatar,
     hashPassword, verifyPassword, isHashed,
   };

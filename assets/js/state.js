@@ -162,15 +162,16 @@
   }
 
   function allCategories() {
-    const set = new Set(S.categories.filter((c) => c && !isCategoryDeleted(c)));
+    const set = new Set(S.categories.map(U.cleanCategory).filter((c) => c && !isCategoryDeleted(c)));
     S.pins.forEach((pin) => {
-      const cat = (pin.category || '').trim();
+      const cat = U.cleanCategory(pin.category);
       if (cat && !isCategoryDeleted(cat)) set.add(cat);
     });
     return Array.from(set);
   }
 
-  const pinYear = (pin) => new Date(pin.createdAt || 0).getFullYear();
+  // El año del recuerdo si se conoce; si no, el de la subida
+  const pinYear = (pin) => (pin.eventDate ? Number(pin.eventDate.slice(0, 4)) : new Date(pin.createdAt || 0).getFullYear());
 
   function availableYears() {
     return U.uniq(S.pins.map(pinYear).filter((y) => y > 2000)).sort((a, b) => b - a);
@@ -203,6 +204,11 @@
 
     if (S.sort === 'popular') list.sort((a, b) => b.likes.length - a.likes.length);
     else if (S.sort === 'commented') list.sort((a, b) => b.comments.length - a.comments.length);
+    else if (S.sort === 'event') {
+      // Del recuerdo más reciente al más antiguo; los que no tienen fecha, al final
+      const key = (p) => (p.eventDate ? `${p.eventDate}-99-99`.slice(0, 10) : '');
+      list.sort((a, b) => key(b).localeCompare(key(a)) || (b.createdAt - a.createdAt));
+    }
     else list.sort((a, b) => b.createdAt - a.createdAt);
     return list;
   }

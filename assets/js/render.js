@@ -88,7 +88,7 @@
   function renderCategoryPills() {
     const container = document.getElementById('categoryPills');
     const admin = store.isSuperAdmin();
-    let html = chip('<i class="fa-solid fa-border-all" aria-hidden="true"></i> Todo', {
+    let html = chip(`<i class="fa-solid fa-border-all" aria-hidden="true"></i> ${U.GENERAL}`, {
       pressed: S.category === 'all', attrs: 'data-action="filter-category" data-value="all"',
     });
 
@@ -366,7 +366,12 @@
     show(badge, Boolean(pin.category));
 
     setViewerTools(pin);
-    U.setText('modalPinTime', U.formatDateTime(pin.createdAt) || pin.timestamp || '');
+    const uploaded = U.formatDateTime(pin.createdAt) || pin.timestamp || '';
+    const ev = U.formatEventDate(pin.eventDate);
+    const evEl = document.getElementById('modalEventDate');
+    evEl.innerHTML = ev ? `<i class="fa-regular fa-calendar" aria-hidden="true"></i> ${esc(ev)}` : '';
+    show(evEl, Boolean(ev));
+    U.setText('modalPinTime', ev && uploaded ? `Subido ${/^\d/.test(uploaded) ? 'el ' : ''}${uploaded.charAt(0).toLowerCase()}${uploaded.slice(1)}` : uploaded);
     U.setText('modalPinTitle', pin.title);
     U.setText('modalPinDescription', pin.description);
     renderPeopleTags(pin);
@@ -651,7 +656,9 @@
         <span><i class="fa-solid fa-hashtag" aria-hidden="true"></i> ${esc(cat)}</span><small>${count} ${count === 1 ? 'foto' : 'fotos'}</small></button>`;
     }).join('');
 
-    if (query && !exact) {
+    if (query && !U.cleanCategory(filterText)) {
+      html += `<div class="combobox__empty">Todo aparece ya en «${U.GENERAL}». Deja la categoría vacía.</div>`;
+    } else if (query && !exact) {
       html += `<button type="button" class="combobox__option combobox__option--create" data-action="create-category" data-value="${esc(filterText.trim())}">
         <span><i class="fa-solid fa-plus" aria-hidden="true"></i> Crear categoría «${esc(filterText.trim())}»</span><small>Nueva</small></button>`;
     }
@@ -669,6 +676,7 @@
     document.getElementById('editPinCategoryInput').value = pin.category || '';
     document.getElementById('editPinPeopleInput').value = (pin.peopleInPhoto || []).join(', ');
     document.getElementById('editPinDescInput').value = pin.description || '';
+    ZW.datePicker.set('editPin', pin.eventDate);
 
     const admin = store.isSuperAdmin();
     show(document.getElementById('editPinAuthorWrapper'), admin);

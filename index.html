@@ -10,12 +10,12 @@
   <meta name="description" content="Archivo privado de los Zulo Awards: fotos, vídeos, presentaciones y recuerdos del grupo.">
   <title>Zulo Awards · Archivo del grupo</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=7">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=9">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=7">
+  <link rel="stylesheet" href="assets/css/styles.css?v=9">
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -210,6 +210,7 @@
                 <option value="newest">Más recientes</option>
                 <option value="popular">Más Me gusta</option>
                 <option value="commented">Más comentadas</option>
+                <option value="event">Fecha del recuerdo</option>
               </select>
             </label>
           </div>
@@ -393,7 +394,10 @@
 
         <div class="viewer__scroll">
           <div class="viewer__meta">
-            <time id="modalPinTime"></time>
+            <span class="viewer__when">
+              <span id="modalEventDate" class="viewer__event" hidden></span>
+              <time id="modalPinTime"></time>
+            </span>
             <span id="modalCategoryBadge" class="tag" hidden></span>
           </div>
           <h2 id="modalPinTitle" class="viewer__title">Título</h2>
@@ -488,10 +492,10 @@
         </label>
 
         <div class="field combobox" id="categoryComboboxWrapper">
-          <label class="field__label" for="pinCategoryInput">Categoría <span class="field__hint">opcional · busca o escribe una nueva</span></label>
+          <label class="field__label" for="pinCategoryInput">Categoría <span class="field__hint">opcional · todo aparece también en «General»</span></label>
           <span class="field__control">
             <i class="fa-solid fa-hashtag field__icon" aria-hidden="true"></i>
-            <input type="text" id="pinCategoryInput" class="input input--icon input--action" autocomplete="off" placeholder="Sin categoría">
+            <input type="text" id="pinCategoryInput" class="input input--icon input--action" autocomplete="off" placeholder="Solo en General">
             <button type="button" id="toggleCategoryDropdownBtn" class="field__action" aria-label="Ver categorías"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
           </span>
           <div id="categoryDropdownList" class="combobox__list" hidden></div>
@@ -501,6 +505,21 @@
           <label class="field__label" for="pinPeopleInput">¿Quién aparece? <span class="field__hint">opcional · separados por coma</span></label>
           <input type="text" id="pinPeopleInput" class="input" placeholder="Déjalo vacío si no sale nadie">
           <div id="uploadPeopleSelector" class="chips chips--small chips--wrap"></div>
+        </div>
+
+        <div class="field">
+          <span class="field__label">¿Cuándo fue? <span class="field__hint">opcional · el día exacto o aproximado</span></span>
+          <div class="datepick" id="pinDatePick" data-precision="none">
+            <div class="segmented segmented--sm" role="group" aria-label="Precisión de la fecha">
+              <button type="button" data-action="date-precision" data-target="pin" data-value="none" aria-pressed="true">No lo sé</button>
+              <button type="button" data-action="date-precision" data-target="pin" data-value="year" aria-pressed="false">Año</button>
+              <button type="button" data-action="date-precision" data-target="pin" data-value="month" aria-pressed="false">Mes</button>
+              <button type="button" data-action="date-precision" data-target="pin" data-value="day" aria-pressed="false">Día exacto</button>
+            </div>
+            <input type="number" id="pinDateYear" class="input datepick__input" min="1950" max="2100" step="1" inputmode="numeric" placeholder="Por ejemplo, 2019" aria-label="Año" hidden>
+            <input type="month" id="pinDateMonth" class="input datepick__input" min="1950-01" aria-label="Mes y año" placeholder="AAAA-MM" hidden>
+            <input type="date" id="pinDateDay" class="input datepick__input" min="1950-01-01" aria-label="Día" hidden>
+          </div>
         </div>
 
         <label class="field">
@@ -588,7 +607,7 @@
       <header class="sheet__head">
         <div>
           <h2 id="editPinTitle" class="sheet__title">Editar foto</h2>
-          <p class="sheet__sub">Cambia el título, la categoría o quién sale.</p>
+          <p class="sheet__sub">Cambia el título, la categoría, la fecha o quién sale.</p>
         </div>
         <button type="button" class="btn btn--ghost btn--icon" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </header>
@@ -609,7 +628,7 @@
 
         <div class="field">
           <label class="field__label" for="editPinCategoryInput">Categoría</label>
-          <input type="text" id="editPinCategoryInput" class="input">
+          <input type="text" id="editPinCategoryInput" class="input" placeholder="Solo en General">
           <div id="editPinCategorySuggestions" class="chips chips--small chips--wrap"></div>
         </div>
 
@@ -617,6 +636,21 @@
           <label class="field__label" for="editPinPeopleInput">Personas en la foto</label>
           <input type="text" id="editPinPeopleInput" class="input" placeholder="Déjalo vacío si no sale nadie">
           <div id="editPinPeopleSuggestions" class="chips chips--small chips--wrap"></div>
+        </div>
+
+        <div class="field">
+          <span class="field__label">¿Cuándo fue?</span>
+          <div class="datepick" id="editPinDatePick" data-precision="none">
+            <div class="segmented segmented--sm" role="group" aria-label="Precisión de la fecha">
+              <button type="button" data-action="date-precision" data-target="editPin" data-value="none" aria-pressed="true">No lo sé</button>
+              <button type="button" data-action="date-precision" data-target="editPin" data-value="year" aria-pressed="false">Año</button>
+              <button type="button" data-action="date-precision" data-target="editPin" data-value="month" aria-pressed="false">Mes</button>
+              <button type="button" data-action="date-precision" data-target="editPin" data-value="day" aria-pressed="false">Día exacto</button>
+            </div>
+            <input type="number" id="editPinDateYear" class="input datepick__input" min="1950" max="2100" step="1" inputmode="numeric" placeholder="Por ejemplo, 2019" aria-label="Año" hidden>
+            <input type="month" id="editPinDateMonth" class="input datepick__input" min="1950-01" aria-label="Mes y año" placeholder="AAAA-MM" hidden>
+            <input type="date" id="editPinDateDay" class="input datepick__input" min="1950-01-01" aria-label="Día" hidden>
+          </div>
         </div>
 
         <label class="field">
@@ -811,11 +845,11 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="assets/js/config.js?v=7"></script>
-  <script src="assets/js/util.js?v=7"></script>
-  <script src="assets/js/state.js?v=7"></script>
-  <script src="assets/js/drive.js?v=7"></script>
-  <script src="assets/js/render.js?v=7"></script>
-  <script src="assets/js/app.js?v=7"></script>
+  <script src="assets/js/config.js?v=9"></script>
+  <script src="assets/js/util.js?v=9"></script>
+  <script src="assets/js/state.js?v=9"></script>
+  <script src="assets/js/drive.js?v=9"></script>
+  <script src="assets/js/render.js?v=9"></script>
+  <script src="assets/js/app.js?v=9"></script>
 </body>
 </html>

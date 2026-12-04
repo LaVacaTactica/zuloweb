@@ -912,3 +912,10 @@ video.dropzone__preview { width: 100%; background: #000; }
 .tile__play--sm { width: 40px; height: 40px; }
 .tile__play--sm i { font-size: 0.85rem; }
 #mediaFilter button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+
+/* ---------- Fecha del recuerdo ---------- */
+.datepick { display: grid; gap: 10px; }
+.segmented--sm button { padding: 7px 10px; font-size: 0.78rem; }
+.datepick__input { max-width: 260px; color-scheme: dark; }
+.viewer__when { display: grid; gap: 3px; }
+.viewer__event { color: var(--gold-hi); font-size: 0.86rem; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; }

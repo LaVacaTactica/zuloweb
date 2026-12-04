@@ -76,6 +76,11 @@ Orden de carga: config → util → state → drive → render → app.
 - Modo gala: los vídeos se reproducen enteros y al acabar pasa al siguiente; con el iframe de Drive hay que pasar a mano (→).
 - Subida por `drive.upload` (directa por trozos si >20 MB) con la misma barra de progreso que el Repositorio.
 
+### Categoría «General» y fecha del recuerdo (dic. 2026)
+
+- «General» no es una categoría guardada: es la vista con todo (el antiguo «Todo»). Lo subido sin categoría solo aparece ahí; lo que tiene categoría aparece en General y en la suya. `U.cleanCategory` convierte «General»/«#general» en vacío al subir, editar y sincronizar, y nunca se ofrece como categoría.
+- Fecha del recuerdo opcional en fotos y vídeos (subir y editar): No lo sé / Año / Mes / Día exacto. Se guarda en `eventDate` como `"2019"`, `"2019-03"` o `"2019-03-14"`. El filtro por año usa esa fecha si existe (si no, la de subida); orden «Fecha del recuerdo» (sin fecha al final). Se muestra en el visor y en el modo gala.
+
 ## 6. Seguridad y limitaciones conocidas
 
 1. **Cambia la contraseña del admin ya**: por defecto es igual a la clave de invitación (`prueba`). Entra como `admin`/`prueba` → editar perfil → nueva contraseña.
