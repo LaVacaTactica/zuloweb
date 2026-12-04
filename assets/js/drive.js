@@ -23,7 +23,7 @@
     "<rect width='160' height='120' fill='url(#g)'/></svg>");
 
   const bridgeQuery = (params) => {
-    const q = new URLSearchParams({ key: C.inviteKey, ...params, t: Date.now() });
+    const q = new URLSearchParams({ key: ZW.groupKey.get(), ...params, t: Date.now() });
     return `${C.bridgeUrl}?${q.toString()}`;
   };
 
@@ -162,7 +162,7 @@
     try {
       S.syncing = true;
       try {
-        const res = await fetch(bridgeQuery({ folderId: C.driveFolderId }), { cache: 'no-store' });
+        const res = await fetch(bridgeQuery({}), { cache: 'no-store' });
         const data = await res.json();
         if (data && data.db) mergeRemoteBeforePush(data.db, changedKeys, options.renamedFrom);
       } catch (e) { /* sin conexión: se sube lo local */ }
@@ -172,7 +172,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
-          key: C.inviteKey,
+          key: ZW.groupKey.get(),
           action: 'save_db',
           db: { users: S.members, categories: S.categories, pinMetadataMap: S.meta },
         }),
@@ -249,8 +249,15 @@
     bus.emit('sync:start', { silent });
 
     try {
-      const res = await fetch(bridgeQuery({ folderId: C.driveFolderId }), { cache: 'no-store' });
+      if (!ZW.groupKey.get()) { S.loading = false; return; }
+      const res = await fetch(bridgeQuery({}), { cache: 'no-store' });
       const data = await res.json();
+      if (data && data.error) {
+        // La clave guardada ya no vale (se cambió): hay que volver a pedirla
+        S.loading = false;
+        bus.emit('auth:key-rejected');
+        return { rejected: true };
+      }
 
       if (data.db) {
         if (data.db.pinMetadataMap && data.db.pinMetadataMap[ADMIN]) mergeAdminState(data.db.pinMetadataMap[ADMIN], true);
@@ -362,7 +369,6 @@
             fullLocalUrl: isVid ? null : (S.fullImages[df.id] || null),
             localVideoUrl: isVid ? (localVideos[df.id] || null) : null,
             localPreviewUrl: localPreviews[df.id] || meta.previewDataUrl || null,
-            folderId: C.driveFolderId,
             author: { name: authorName, avatar: authorAvatar },
             peopleInPhoto: Array.isArray(meta.peopleInPhoto) ? meta.peopleInPhoto : [],
             timestamp: U.formatDateTime(createdAt),
@@ -383,7 +389,6 @@
             author: authorName,
             description: meta.description || 'Guardado en el repositorio del grupo.',
             url: embedUrl(df.id),
-            driveFolderId: C.driveFolderId,
             driveId: df.id,
             date: U.formatDateTime(createdAt),
           });
@@ -426,7 +431,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
-        key: C.inviteKey, folderId: C.driveFolderId, subfolder: target, folder: target,
+        key: ZW.groupKey.get(), subfolder: target, folder: target,
         filename, mimeType, base64,
       }),
     });
@@ -438,7 +443,7 @@
     const res = await fetch(C.bridgeUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ key: C.inviteKey }, payload)),
+      body: JSON.stringify(Object.assign({ key: ZW.groupKey.get() }, payload)),
     });
     return res.json();
   }

@@ -5,14 +5,15 @@
 window.ZW = window.ZW || {};
 
 ZW.config = Object.freeze({
-  /** ID de la carpeta raíz de Google Drive (contiene las subcarpetas "fotos" y "archivos"). */
-  driveFolderId: '1O76sINroVFYDOorAWeHrXdHlUtsNcdxI',
-
   /** URL del Google Apps Script desplegado como aplicación web (el "puente" con Drive). */
   bridgeUrl: 'https://script.google.com/macros/s/AKfycbzrEiqEhKhcWJjKp7rk850SQYSIjlmiLtgMyjxIncHtK4gXo9IngnEpzzb_tHluh-bO/exec',
 
-  /** Clave compartida: sirve como "clave de invitación" para registrarse y para hablar con el puente. */
-  inviteKey: 'prueba',
+  /*
+   * La clave del grupo NO está aquí: cada persona la escribe una vez al entrar y se guarda
+   * solo en su dispositivo. El script la comprueba contra sus propiedades privadas.
+   * La carpeta de Drive tampoco: la conoce solo el script.
+   */
+  groupKeyStorage: 'zuloweb_group_key',
 
   /** Claves de localStorage (se mantienen las de la versión anterior para no perder sesiones). */
   storageKey: 'zuloweb_clean_prod_v3',

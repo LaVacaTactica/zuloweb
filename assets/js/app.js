@@ -59,8 +59,14 @@
     byId('tabLoginModeBtn').setAttribute('aria-selected', String(login));
     byId('tabRegisterModeBtn').setAttribute('aria-selected', String(!login));
     show(byId('registerFieldsWrapper'), !login);
+    updateKeyField();
     byId('loginSubmitBtnText').textContent = login ? 'Entrar' : 'Crear cuenta';
     byId('loginPassword').autocomplete = login ? 'current-password' : 'new-password';
+  }
+
+  /** El campo de clave se pide al registrarse o si este dispositivo aún no la tiene. */
+  function updateKeyField() {
+    show(byId('groupKeyWrapper'), S.authMode === 'register' || !ZW.groupKey.get());
   }
 
   function authError(message) {
@@ -76,10 +82,28 @@
     const invite = byId('registerInviteKey').value.trim();
     if (!username || !pass) { authError('Escribe tu usuario y tu contraseña.'); return; }
 
+    const needKey = S.authMode === 'register' || !ZW.groupKey.get();
+    if (needKey && !invite) { authError('Escribe la clave del grupo.'); return; }
+
     const btn = byId('loginSubmitBtn');
     btn.disabled = true;
     try {
       if (S.initialSync) { try { await S.initialSync; } catch (err) { /* sin conexión */ } }
+
+      if (needKey) {
+        // La comprueba el script: si no la acepta, no se descarga nada
+        const previous = ZW.groupKey.get();
+        ZW.groupKey.set(invite);
+        S.checkingKey = true;
+        const result = await drive.sync(true);
+        S.checkingKey = false;
+        if (result && result.rejected) {
+          if (previous) ZW.groupKey.set(previous); else ZW.groupKey.clear();
+          updateKeyField();
+          authError('La clave del grupo no es correcta.');
+          return;
+        }
+      }
 
       if (U.same(username, C.adminUsername)) await loginAdmin(pass);
       else if (S.authMode === 'register') await registerMember(username, pass, confirm, invite);
@@ -92,7 +116,7 @@
   async function loginAdmin(pass) {
     if (S.authMode === 'register') { authError('La cuenta admin ya está integrada. Usa «Iniciar sesión».'); return; }
     const st = store.adminState();
-    if (!(await U.verifyPassword(pass, st.adminPassword || C.inviteKey))) {
+    if (!(await U.verifyPassword(pass, st.adminPassword || ZW.groupKey.get()))) {
       authError('Contraseña de administrador incorrecta.');
       return;
     }
@@ -112,7 +136,6 @@
   }
 
   async function registerMember(username, pass, confirm, invite) {
-    if (invite !== C.inviteKey) { authError('Clave de invitación incorrecta.'); return; }
     if (pass !== confirm) { authError('Las contraseñas no coinciden.'); return; }
     if (S.members.find((m) => U.same(m.name, username)) && !store.isUserDeleted(username)) {
       authError('Ese usuario ya existe.');
@@ -827,7 +850,6 @@
         mediaUrl: driveId ? drive.thumbnailUrl(driveId) : localUrl,
         fullLocalUrl: localUrl,
         localPreviewUrl: preview || localUrl,
-        folderId: C.driveFolderId,
         author: { name: authorName, avatar: admin ? store.avatarFor('Grupo') : S.user.avatar },
         peopleInPhoto: people,
         timestamp: U.formatDateTime(now),
@@ -900,7 +922,6 @@
         fullLocalUrl: null,
         localVideoUrl: localUrl,
         localPreviewUrl: poster,
-        folderId: C.driveFolderId,
         author: { name: authorName, avatar: admin ? store.avatarFor('Grupo') : S.user.avatar },
         peopleInPhoto: people,
         timestamp: U.formatDateTime(now),
@@ -1051,8 +1072,7 @@
       S.files.unshift({
         id: `file-${driveId || now}`, rawFileName: file.name, title, folder: 'archivos', type,
         size: U.formatBytes(file.size), author, description,
-        url: driveId ? drive.embedUrl(driveId) : localUrl, localUrl,
-        driveFolderId: C.driveFolderId, driveId, date: U.formatDateTime(now),
+        url: driveId ? drive.embedUrl(driveId) : localUrl, localUrl, driveId, date: U.formatDateTime(now),
       });
 
       progress.end();
@@ -1095,8 +1115,7 @@
         S.files.unshift({
           id: `file-${driveId || `${Date.now()}-${i}`}`, rawFileName: file.name, title: file.name, folder: 'archivos',
           type: U.detectFileType(file.name, file.type), size: U.formatBytes(file.size), author, description,
-          url: driveId ? drive.embedUrl(driveId) : localUrl, localUrl,
-          driveFolderId: C.driveFolderId, driveId, date: U.formatDateTime(Date.now()),
+          url: driveId ? drive.embedUrl(driveId) : localUrl, localUrl, driveId, date: U.formatDateTime(Date.now()),
         });
       }
       await drive.pushDb(changed);
@@ -1544,6 +1563,17 @@
       if (!silent) toast('No se pudo sincronizar con Google Drive', 'fa-triangle-exclamation', 'danger');
     });
     bus.on('session:ended', () => showLogin());
+    bus.on('auth:key-rejected', () => {
+      if (S.checkingKey) return; // lo gestiona el formulario de acceso
+      ZW.groupKey.clear();
+      if (S.user) {
+        store.clearSession();
+        S.user = null;
+        showLogin();
+        authError('La clave del grupo ha cambiado. Escríbela de nuevo.');
+      }
+      updateKeyField();
+    });
     bus.on('profile:changed', () => ui.updateHeader());
     bus.on('drive:permission-hint', () => show(byId('drivePermissionBanner'), true));
   }
@@ -1558,8 +1588,14 @@
     bindBus();
     setAuthMode('login');
 
-    const saved = store.loadSession();
-    if (saved) {
+    let saved = store.loadSession();
+    if (saved && !ZW.groupKey.get()) {
+      // Sesiones de antes de que la clave dejara de estar en el código: se pide una vez
+      store.clearSession();
+      saved = null;
+      showLogin();
+      authError('Por seguridad, escribe la clave del grupo una vez en este dispositivo.');
+    } else if (saved) {
       S.user = saved;
       S.inspected = saved.name;
       show(byId('loginScreen'), false);

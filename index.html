@@ -10,12 +10,12 @@
   <meta name="description" content="Archivo privado de los Zulo Awards: fotos, vídeos, presentaciones y recuerdos del grupo.">
   <title>Zulo Awards · Archivo del grupo</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=10">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=11">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=10">
+  <link rel="stylesheet" href="assets/css/styles.css?v=11">
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -74,14 +74,15 @@
               <input type="password" id="loginConfirmPassword" class="input input--icon" autocomplete="new-password" placeholder="••••••••">
             </span>
           </label>
-          <label class="field">
-            <span class="field__label field__label--gold">Clave de invitación</span>
-            <span class="field__control">
-              <i class="fa-solid fa-key field__icon field__icon--gold" aria-hidden="true"></i>
-              <input type="password" id="registerInviteKey" class="input input--icon input--action input--gold" autocomplete="off" placeholder="Te la pasó el organizador">
-              <button type="button" id="toggleInviteKeyBtn" class="field__action" aria-label="Mostrar u ocultar clave"><i class="fa-regular fa-eye"></i></button>
-            </span>
-          </label>
+        </div>
+
+        <div id="groupKeyWrapper" class="field" hidden>
+          <label class="field__label field__label--gold" for="registerInviteKey">Clave del grupo <span class="field__hint">solo la primera vez en este dispositivo</span></label>
+          <span class="field__control">
+            <i class="fa-solid fa-key field__icon field__icon--gold" aria-hidden="true"></i>
+            <input type="password" id="registerInviteKey" class="input input--icon input--action input--gold" autocomplete="off" placeholder="Te la pasó el organizador">
+            <button type="button" id="toggleInviteKeyBtn" class="field__action" aria-label="Mostrar u ocultar clave"><i class="fa-regular fa-eye"></i></button>
+          </span>
         </div>
 
         <p id="loginErrorMsg" class="alert alert--danger" role="alert" hidden>
@@ -228,7 +229,7 @@
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
         <div>
           <strong>Algunas miniaturas no se ven</strong>
-          <p>Comprueba que la carpeta principal de Drive esté compartida como <em>«Cualquier persona con el enlace (Lector)»</em>.</p>
+          <p>Si se acaban de subir, Drive puede tardar un poco en prepararlas. Prueba a recargar en un minuto.</p>
         </div>
         <button type="button" id="closePermissionBannerBtn" class="btn btn--ghost btn--sm">Entendido</button>
       </div>
@@ -845,11 +846,11 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="assets/js/config.js?v=10"></script>
-  <script src="assets/js/util.js?v=10"></script>
-  <script src="assets/js/state.js?v=10"></script>
-  <script src="assets/js/drive.js?v=10"></script>
-  <script src="assets/js/render.js?v=10"></script>
-  <script src="assets/js/app.js?v=10"></script>
+  <script src="assets/js/config.js?v=11"></script>
+  <script src="assets/js/util.js?v=11"></script>
+  <script src="assets/js/state.js?v=11"></script>
+  <script src="assets/js/drive.js?v=11"></script>
+  <script src="assets/js/render.js?v=11"></script>
+  <script src="assets/js/app.js?v=11"></script>
 </body>
 </html>

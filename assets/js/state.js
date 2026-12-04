@@ -46,12 +46,11 @@
   function adminState() {
     const key = C.adminMetaKey;
     if (!S.meta[key] || typeof S.meta[key] !== 'object') {
-      S.meta[key] = { adminPassword: C.inviteKey, deletedUsers: [], deletedCategories: [], updatedAt: 0 };
+      S.meta[key] = { adminPassword: '', deletedUsers: [], deletedCategories: [], updatedAt: 0 };
     }
     const st = S.meta[key];
     if (!Array.isArray(st.deletedUsers)) st.deletedUsers = [];
     if (!Array.isArray(st.deletedCategories)) st.deletedCategories = [];
-    if (!st.adminPassword) st.adminPassword = C.inviteKey;
     return st;
   }
 
@@ -127,6 +126,14 @@
   }
 
   const clearSession = () => localStorage.removeItem(C.sessionKey);
+
+  /** Clave del grupo, guardada solo en este dispositivo. */
+  const groupKey = {
+    get: () => { try { return localStorage.getItem(C.groupKeyStorage) || ''; } catch (e) { return ''; } },
+    set: (k) => { try { localStorage.setItem(C.groupKeyStorage, k); } catch (e) { /* modo privado */ } },
+    clear: () => { try { localStorage.removeItem(C.groupKeyStorage); } catch (e) { /* nada */ } },
+  };
+  ZW.groupKey = groupKey;
 
   /* ---------- Consultas derivadas ---------- */
 
