@@ -1,0 +1,97 @@
+# Zulo Awards · Archivo de contexto
+
+> Pega este archivo al inicio de una conversación nueva para retomar el proyecto sin perder nada.
+
+## 1. Qué es y por qué existe
+
+Cada final de año, un grupo de amigos celebra los **Zulo Awards**: una gala en la que todos van de traje y cada uno aporta un evento a su elección (cerveza casera, una película, el año pasado un videojuego sobre el grupo…). La aportación de este año es **esta web**: un archivo privado de recuerdos del grupo.
+
+- **Red social privada** tipo Instagram: subir fotos, likes, comentarios, categorías (#Gala 2025…), etiquetar personas, perfiles, modo presentación ("Modo gala").
+- **Repositorio de archivos** sobre Google Drive: vídeos caseros, presentaciones, logos, audios, comprimidos… todo lo que no cabe en una foto.
+- Uso: solo invitados (clave de invitación), unas pocas personas, uso puntual y muy emotivo. No es un producto comercial: prima la sencillez y el buen aspecto.
+
+Repo original: https://github.com/LaVacaTactica/zuloweb (solo tenía `index.html`, generado con Gemini). Esta versión es la modernización **sin cambiar funcionalidades**.
+
+## 2. Arquitectura
+
+- Sitio **estático**, JavaScript vanilla con scripts clásicos (namespace `window.ZW`). Sin build, sin dependencias, funciona abriendo `index.html` (file://) y en GitHub Pages.
+- **Backend = Google Apps Script** (el "bridge", URL en `ZW.config.bridgeUrl`) sobre una carpeta de Drive con subcarpetas `fotos` y `archivos`.
+- Diseño: sistema de tokens propio en CSS (tinta + dorado, serif Cormorant para titulares, Inter para texto), sin Tailwind CDN. Diálogos nativos `<dialog>`, toasts con popover, delegación de eventos con `data-action`, masonry en JS, rutas por hash con pushState/popstate. Responsive: ≤900px barra inferior y visor a pantalla completa; respeta `prefers-reduced-motion`.
+
+### Mapa de archivos
+
+| Archivo | Contenido |
+|---|---|
+| `index.html` | Marcado semántico, sprite SVG, login, topbar, vistas (galería, repositorio, miembros/perfil) y todos los `<dialog>` |
+| `assets/css/styles.css` | Sistema de diseño completo |
+| `assets/js/config.js` | `ZW.config`: ids, URL del bridge, claves de storage, intervalos |
+| `assets/js/util.js` | Helpers DOM, formato, detección de tipo de archivo, avatares, hash SHA-256, `ZW.bus` pub/sub |
+| `assets/js/state.js` | `ZW.state` y `ZW.store` (caché local, sesión, selectores, permisos) |
+| `assets/js/drive.js` | `ZW.drive`: sync, merge, pushDb, subida (bridge o directa), descarga, miniaturas |
+| `assets/js/render.js` | `ZW.ui`: todo el pintado y los diálogos |
+| `assets/js/app.js` | Controlador: auth, rutas, acciones, subidas, slideshow, admin |
+| `assets/img/favicon.svg` | Monograma Z |
+
+Orden de carga: config → util → state → drive → render → app.
+
+## 3. Protocolo del bridge (Apps Script)
+
+- `GET` → `{ db: { users, categories, pinMetadataMap }, fotos: [...], archivos: [...] }`
+- `POST { action: 'save_db', db }` → guarda la base de datos.
+- `POST { key, folderId, subfolder, folder, filename, mimeType, base64 }` → sube un archivo, devuelve `{ id }`.
+- `POST { action: 'get_file', ... }` → descarga.
+- Opcional: `get_upload_token` para subida directa resumable (ver §6).
+- Clave compartida de invitación: `ZW.config.inviteKey` (actualmente `prueba`).
+- Carpeta de Drive: `1O76sINroVFYDOorAWeHrXdHlUtsNcdxI`.
+
+### Modelo de datos (se mantiene intacto)
+
+- `db.users`: miembros (nombre, hash de contraseña, avatar…).
+- `db.categories`: lista de categorías.
+- `db.pinMetadataMap`: metadatos por foto/archivo, indexados por `driveId` / nombre de archivo / título (descripción, categoría, personas, likes, comentarios, subido por…).
+- Estado de admin dentro de `pinMetadataMap['__zulo_admin_state__']`: `adminPassword`, `deletedUsers`, `deletedCategories`, `updatedAt`.
+- localStorage: `zuloweb_clean_prod_v3` (caché) y `zuloweb_active_session_v2` (sesión).
+- Sincronización cada 25 s; `pushDb` fusiona lo remoto antes de guardar para no pisar cambios de otros.
+
+## 4. Roles
+
+- **Miembro**: se registra con la clave de invitación; edita/borra lo suyo, da likes, comenta.
+- **Admin** (usuario `admin`, invisible para el resto, "modo fantasma"): edita o borra cualquier foto, archivo o comentario, cambia quién subió algo, borra usuarios (con o sin sus contenidos) y categorías.
+
+## 5. Qué cambió respecto al original
+
+- Rediseño completo (elegante, oscuro con dorado, tipografía serif en titulares), accesible y responsive.
+- Código modular en lugar de un `index.html` monolítico.
+- Contraseñas con hash SHA-256 (`sha256:`) con migración automática de las antiguas en texto plano.
+- Modo gala (presentación a pantalla completa), esqueletos de carga, drag & drop de archivos, buscador, filtros por año/categoría/persona, toasts, atajos de teclado en el visor.
+- Único cambio de comportamiento deliberado: si falla la red al subir, se muestra error en vez de crear una entrada solo local.
+
+## 6. Seguridad y limitaciones conocidas
+
+1. **Cambia la contraseña del admin ya**: por defecto es igual a la clave de invitación (`prueba`). Entra como `admin`/`prueba` → editar perfil → nueva contraseña.
+2. La clave de invitación y la URL del bridge viven en el código del cliente: sirven para mantener fuera a curiosos, no son seguridad real. El hash en cliente es solo una mitigación parcial.
+3. Clientes antiguos abiertos durante la transición podrían reescribir contraseñas en texto plano.
+4. Subidas grandes (vídeos caseros) por el bridge en base64 pueden chocar con los límites de Apps Script (~50 MB por petición, 6 min de ejecución). Para archivos grandes hay una ruta opcional de subida directa (`directUploadThreshold` = 20 MB) que requiere añadir una acción `get_upload_token` al Apps Script (sin probar):
+
+```js
+// En doPost del Apps Script
+if (data.action === 'get_upload_token') {
+  if (data.key !== INVITE_KEY) return json({ error: 'forbidden' });
+  return json({ token: ScriptApp.getOAuthToken() });
+}
+```
+
+Esa ruta usa subida resumable a la API de Drive con ese token. Si prefieres no complicarlo: sube los vídeos pesados directamente a la carpeta de Drive; aparecerán en el repositorio al sincronizar.
+
+## 7. Cómo probar
+
+Abrir `index.html` (o servir la carpeta: `python3 -m http.server`). Para publicar: GitHub Pages sobre la rama principal.
+
+## 8. Ideas para siguientes pasos
+
+- "Premios" reales: votaciones por categoría durante la gala con resultados en pantalla grande.
+- Álbumes por edición (2024, 2025…) con portada y línea de tiempo.
+- Descarga de un álbum completo en ZIP.
+- Código QR a la web para proyectarlo en la gala.
+- Notificaciones por correo de nuevos comentarios.
+- Mover el login a Apps Script (validación en servidor) si el grupo crece.

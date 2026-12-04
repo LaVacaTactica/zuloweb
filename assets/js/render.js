@@ -1,0 +1,715 @@
+/** Interfaz: pintado de vistas, diálogos y avisos. No contiene lógica de negocio. */
+(function (ZW) {
+  'use strict';
+
+  const { config: C, util: U, state: S, store } = ZW;
+  const { $, $$, esc, show } = U;
+
+  /* ---------- Diálogos y avisos ---------- */
+
+  const openDialog = (id) => {
+    const dialog = document.getElementById(id);
+    if (dialog && !dialog.open) dialog.showModal();
+    return dialog;
+  };
+  const closeDialog = (id) => {
+    const dialog = document.getElementById(id);
+    if (dialog && dialog.open) dialog.close();
+  };
+
+  const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+  let toastTimer = null;
+
+  function toast(message, icon = 'fa-circle-check', tone = 'gold') {
+    const el = document.getElementById('toastNotification');
+    if (!el) return;
+    document.getElementById('toastIcon').className = `fa-solid ${icon}`;
+    document.getElementById('toastMessage').textContent = message;
+    el.dataset.tone = tone;
+
+    if (supportsPopover) {
+      try {
+        if (el.matches(':popover-open')) el.hidePopover();
+        el.showPopover(); // capa superior: se ve incluso por encima de un diálogo abierto
+      } catch (e) { /* sin soporte */ }
+    }
+    el.classList.add('is-visible');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.remove('is-visible');
+      setTimeout(() => {
+        if (supportsPopover) { try { if (el.matches(':popover-open')) el.hidePopover(); } catch (e) { /* nada */ } }
+      }, 300);
+    }, 3200);
+  }
+
+  /* ---------- Cabecera y contadores ---------- */
+
+  function updateCounters() {
+    U.setText('badgeCountPins', S.pins.length);
+    U.setText('badgeCountFiles', S.files.length);
+    U.setText('repoTotalFilesStat', `${S.files.length} ${S.files.length === 1 ? 'archivo' : 'archivos'}`);
+  }
+
+  function updateHeader() {
+    if (!S.user) return;
+    const admin = store.isSuperAdmin();
+    const avatar = U.resolveAvatar(S.user.avatar, S.user.name);
+    document.getElementById('navUserAvatar').src = avatar;
+    document.getElementById('dropUserAvatar').src = avatar;
+    U.setText('navUserName', admin ? 'Administrador' : S.user.name);
+    U.setText('dropUserName', admin ? 'Administrador' : S.user.name);
+    U.setText('dropUserStatusSub', admin ? 'Perfil invisible' : 'Sesión activa');
+    const status = document.getElementById('navUserStatusLabel');
+    status.textContent = admin ? 'Modo fantasma' : 'Conectado';
+    status.classList.toggle('is-admin', admin);
+    show(document.getElementById('openAdminPanelBtn'), admin);
+    show(document.getElementById('openAdminFromMenuBtn'), admin);
+  }
+
+  function setActiveTab(view) {
+    const map = { wall: 'navTabWall', repo: 'navTabRepo', profile: 'navTabProfile' };
+    Object.entries(map).forEach(([name, id]) => {
+      const tab = document.getElementById(id);
+      const active = name === view;
+      tab.classList.toggle('is-active', active);
+      if (active) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+    });
+    show(document.getElementById('wallView'), view === 'wall');
+    show(document.getElementById('repoView'), view === 'repo');
+    show(document.getElementById('profileView'), view === 'profile');
+  }
+
+  /* ---------- Filtros de la galería ---------- */
+
+  const chip = (label, { pressed, attrs = '', extra = '' }) =>
+    `<button type="button" class="chip${extra ? ` ${extra}` : ''}" aria-pressed="${pressed}" ${attrs}>${label}</button>`;
+
+  function renderCategoryPills() {
+    const container = document.getElementById('categoryPills');
+    const admin = store.isSuperAdmin();
+    let html = chip('<i class="fa-solid fa-border-all" aria-hidden="true"></i> Todo', {
+      pressed: S.category === 'all', attrs: 'data-action="filter-category" data-value="all"',
+    });
+
+    store.allCategories().forEach((cat) => {
+      const selected = U.same(S.category, cat);
+      html += `
+        <span class="chip-group${selected ? ' is-pressed' : ''}">
+          ${chip(`<span class="chip__hash">#</span>${esc(cat)}`, {
+            pressed: selected, attrs: `data-action="filter-category" data-value="${esc(cat)}"`, extra: 'chip--bare',
+          })}
+          ${admin ? `<button type="button" class="chip-group__del" data-action="request-delete" data-type="category" data-id="${esc(cat)}" title="Borrar categoría #${esc(cat)}" aria-label="Borrar categoría ${esc(cat)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}
+        </span>`;
+    });
+
+    html += chip('<i class="fa-solid fa-heart" aria-hidden="true"></i> Mis favoritos', {
+      pressed: S.category === 'liked', attrs: 'data-action="filter-category" data-value="liked"',
+    });
+    container.innerHTML = html;
+  }
+
+  function renderPersonChips() {
+    const container = document.getElementById('personFilterChips');
+    let html = chip('Todos', { pressed: S.person === '', attrs: 'data-action="filter-person" data-value=""' });
+    store.allKnownNames().forEach((name) => {
+      html += chip(`@${esc(name)}`, {
+        pressed: U.same(S.person, name), attrs: `data-action="filter-person" data-value="${esc(name)}"`,
+      });
+    });
+    container.innerHTML = html;
+  }
+
+  function renderYearSelect() {
+    const select = document.getElementById('yearSelect');
+    const years = store.availableYears();
+    select.innerHTML = '<option value="all">Todos los años</option>' +
+      years.map((y) => `<option value="${y}">${y}</option>`).join('');
+    if (S.year !== 'all' && !years.includes(Number(S.year))) S.year = 'all';
+    select.value = S.year;
+    show(select.closest('.select'), years.length > 0);
+  }
+
+  /* ---------- Galería (muro de fotos) ---------- */
+
+  const columnCount = () => {
+    const w = window.innerWidth;
+    if (w < 640) return 2;
+    if (w < 1024) return 3;
+    if (w < 1440) return 4;
+    return 5;
+  };
+
+  function tileHTML(pin) {
+    const liked = store.likedByMe(pin);
+    const authorName = pin.author?.name || 'Grupo';
+    const src = store.pinImageUrl(pin);
+    return `
+      <article class="tile" data-action="open-pin" data-id="${esc(pin.id)}" tabindex="0" role="button" aria-label="Abrir «${esc(pin.title)}»">
+        <img class="tile__img" src="${esc(src)}" alt="${esc(pin.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">
+        <div class="tile__top">
+          <button type="button" class="pill pill--author" data-action="open-profile" data-name="${esc(authorName)}" title="Ver perfil de @${esc(authorName)}">
+            <img class="avatar avatar--xs" src="${esc(store.avatarFor(authorName))}" alt="" referrerpolicy="no-referrer">
+            <span>@${esc(authorName)}</span>
+          </button>
+          ${pin.category ? `<span class="pill pill--tag">#${esc(pin.category)}</span>` : ''}
+        </div>
+        <div class="tile__bottom">
+          <h3 class="tile__title">${esc(pin.title)}</h3>
+          <div class="tile__row">
+            <div class="tile__stats">
+              <button type="button" class="pill pill--like${liked ? ' is-liked' : ''}" data-action="like-pin" data-id="${esc(pin.id)}" aria-pressed="${liked}" aria-label="Me gusta">
+                <i class="fa-solid fa-heart" aria-hidden="true"></i><span>${pin.likes.length}</span>
+              </button>
+              <span class="pill"><i class="fa-regular fa-comment" aria-hidden="true"></i><span>${pin.comments.length}</span></span>
+            </div>
+            <button type="button" class="pill pill--icon" data-action="download-pin" data-id="${esc(pin.id)}" title="Descargar" aria-label="Descargar foto"><i class="fa-solid fa-download" aria-hidden="true"></i></button>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  const skeletonColumns = (n) => {
+    const heights = [220, 300, 180, 260, 340, 200, 280, 240];
+    return Array.from({ length: n }, (_, c) => `
+      <div class="masonry__col">
+        ${[0, 1, 2].map((r) => `<div class="tile tile--skeleton" style="height:${heights[(c * 3 + r) % heights.length]}px"></div>`).join('')}
+      </div>`).join('');
+  }
+
+  function renderWall() {
+    const container = document.getElementById('masonryContainer');
+    const empty = document.getElementById('emptyWallState');
+    const status = document.getElementById('searchStatusText');
+    const resetBtn = document.getElementById('resetFiltersBtn');
+
+    if (S.loading && !S.pins.length) {
+      container.innerHTML = skeletonColumns(columnCount());
+      container.setAttribute('aria-busy', 'true');
+      show(empty, false);
+      status.textContent = 'Cargando fotografías…';
+      return;
+    }
+    container.removeAttribute('aria-busy');
+
+    const list = store.filteredPins();
+    const filtering = Boolean(S.query || S.person || S.year !== 'all' || S.category !== 'all');
+    const total = S.pins.length;
+    status.textContent = filtering
+      ? `Mostrando ${list.length} de ${total} ${total === 1 ? 'fotografía' : 'fotografías'}`
+      : `${total} ${total === 1 ? 'fotografía' : 'fotografías'} guardadas`;
+    document.getElementById('startSlideshowBtn').disabled = list.length === 0;
+
+    if (!list.length) {
+      container.innerHTML = '';
+      show(empty, true);
+      document.querySelector('#emptyWallState .empty__title').textContent =
+        filtering ? 'Ninguna foto coincide' : 'Aún no hay fotos aquí';
+      show(resetBtn, filtering);
+      show(document.getElementById('emptyUploadFirstPinBtn'), !filtering);
+      return;
+    }
+
+    show(empty, false);
+    const cols = Math.min(columnCount(), Math.max(2, list.length));
+    const buckets = Array.from({ length: cols }, () => []);
+    list.forEach((pin, i) => buckets[i % cols].push(tileHTML(pin)));
+    container.innerHTML = buckets.map((cards) => `<div class="masonry__col">${cards.join('')}</div>`).join('');
+    markLoadedImages(container);
+  }
+
+  /** Marca como cargadas las imágenes que ya estaban en caché (para el fundido de entrada). */
+  function markLoadedImages(root) {
+    $$('img.tile__img', root).forEach((img) => { if (img.complete && img.naturalWidth) img.classList.add('is-loaded'); });
+  }
+
+  /* ---------- Visor de foto ---------- */
+
+  function setViewerTools(pin) {
+    const mine = store.canManage(pin.author?.name || 'Grupo');
+    show(document.getElementById('modalEditOwnPinBtn'), mine);
+    show(document.getElementById('modalDeleteOwnPinBtn'), mine);
+  }
+
+  function renderPeopleTags(pin) {
+    const section = document.getElementById('modalPeopleSection');
+    const box = document.getElementById('modalPeopleTags');
+    const people = (pin.peopleInPhoto || []).filter(Boolean);
+    show(section, people.length > 0);
+    box.innerHTML = people.map((p) => `
+      <span class="chip-group chip-group--static">
+        <button type="button" class="chip chip--bare" data-action="open-profile" data-name="${esc(p)}" title="Ver perfil de @${esc(p)}">
+          <i class="fa-regular fa-user" aria-hidden="true"></i> @${esc(p)}
+        </button>
+        <button type="button" class="chip-group__del" data-action="filter-person-from-viewer" data-value="${esc(p)}" title="Ver fotos donde sale @${esc(p)}" aria-label="Filtrar por ${esc(p)}">
+          <i class="fa-solid fa-filter" aria-hidden="true"></i>
+        </button>
+      </span>`).join('');
+  }
+
+  function updateLikesUI(pin) {
+    const liked = store.likedByMe(pin);
+    const btn = document.getElementById('modalLikeBtn');
+    btn.classList.toggle('is-liked', liked);
+    btn.setAttribute('aria-pressed', String(liked));
+    U.setText('modalLikeCount', pin.likes.length);
+
+    const box = document.getElementById('modalLikedByText');
+    box.innerHTML = pin.likes.length === 0
+      ? '<span class="muted">Sé la primera persona en dar Me gusta</span>'
+      : `<span class="muted">Le gusta a</span> ${pin.likes.map((user) =>
+        `<button type="button" class="chip chip--rose chip--small" data-action="open-profile" data-name="${esc(user)}">@${esc(user)}</button>`).join('')}`;
+  }
+
+  function renderComments(pin) {
+    const list = document.getElementById('modalCommentsList');
+    U.setText('modalCommentsCount', pin.comments.length);
+    if (!pin.comments.length) {
+      list.innerHTML = '<p class="comments__empty">Todavía no hay comentarios. Deja el primero.</p>';
+      return;
+    }
+    const me = S.user ? S.user.name : '';
+    list.innerHTML = pin.comments.map((c, idx) => {
+      const when = c.createdAt ? U.formatDateTime(c.createdAt) : (c.time || '');
+      const canDelete = (me && U.same(c.author, me)) || store.isSuperAdmin();
+      return `
+        <article class="comment">
+          <button type="button" class="comment__avatar" data-action="open-profile" data-name="${esc(c.author)}" aria-label="Perfil de ${esc(c.author)}">
+            <img class="avatar avatar--sm" src="${esc(store.avatarFor(c.author))}" alt="" referrerpolicy="no-referrer">
+          </button>
+          <div class="comment__body">
+            <div class="comment__head">
+              <button type="button" class="comment__author" data-action="open-profile" data-name="${esc(c.author)}">@${esc(c.author)}</button>
+              <span class="comment__time">${esc(when)}</span>
+              ${canDelete ? `<button type="button" class="comment__del" data-action="delete-comment" data-index="${idx}" title="Eliminar comentario" aria-label="Eliminar comentario"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}
+            </div>
+            <p class="comment__text">${esc(c.text)}</p>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  function openPin(pinId) {
+    const pin = store.pinById(pinId);
+    if (!pin) return;
+    S.openPinId = pinId;
+
+    const authorName = pin.author?.name || 'Grupo';
+    document.getElementById('modalMediaContainer').innerHTML =
+      `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;
+
+    document.getElementById('modalAuthorAvatar').src = store.avatarFor(authorName);
+    U.setText('modalAuthorName', authorName);
+    document.getElementById('modalAuthorProfileBtn').dataset.name = authorName;
+
+    const badge = document.getElementById('modalCategoryBadge');
+    badge.textContent = pin.category ? `#${pin.category}` : '';
+    show(badge, Boolean(pin.category));
+
+    setViewerTools(pin);
+    U.setText('modalPinTime', U.formatDateTime(pin.createdAt) || pin.timestamp || '');
+    U.setText('modalPinTitle', pin.title);
+    U.setText('modalPinDescription', pin.description);
+    renderPeopleTags(pin);
+    updateLikesUI(pin);
+    renderComments(pin);
+    openDialog('pinDetailModal');
+    document.querySelector('#pinDetailModal .viewer__scroll').scrollTop = 0;
+  }
+
+  /* ---------- Repositorio ---------- */
+
+  const REPO_TYPES = [
+    { id: 'all', label: 'Todo', icon: 'fa-folder-open' },
+    { id: 'image', label: 'Imágenes', icon: 'fa-image' },
+    { id: 'doc', label: 'Documentos', icon: 'fa-file-lines' },
+    { id: 'video', label: 'Vídeos', icon: 'fa-film' },
+    { id: 'audio', label: 'Audio', icon: 'fa-music' },
+    { id: 'zip', label: 'Comprimidos', icon: 'fa-file-zipper' },
+    { id: 'game', label: 'Juegos y apps', icon: 'fa-gamepad' },
+  ];
+  const FILE_ICONS = {
+    image: 'fa-image', video: 'fa-film', zip: 'fa-file-zipper',
+    game: 'fa-gamepad', audio: 'fa-music', doc: 'fa-file-lines',
+  };
+
+  function renderRepoTabs() {
+    document.getElementById('repoFolderTabs').innerHTML = REPO_TYPES.map((t) => {
+      const count = t.id === 'all' ? S.files.length : S.files.filter((f) => f.type === t.id).length;
+      return chip(`<i class="fa-solid ${t.icon}" aria-hidden="true"></i> ${t.label} <span class="chip__count">${count}</span>`, {
+        pressed: S.repoType === t.id, attrs: `data-action="filter-repo-type" data-value="${t.id}"`,
+      });
+    }).join('');
+  }
+
+  function fileCardHTML(file, { manage, compact = false }) {
+    const type = FILE_ICONS[file.type] ? file.type : 'doc';
+    return `
+      <article class="file">
+        <div class="file__icon file__icon--${type}"><i class="fa-solid ${FILE_ICONS[type]}" aria-hidden="true"></i></div>
+        <div class="file__body">
+          <h3 class="file__title">${esc(file.title)}</h3>
+          <p class="file__desc">${esc(file.description)}</p>
+          <div class="file__meta">
+            <span>${esc(file.size)}</span>
+            ${compact ? '' : `<span aria-hidden="true">·</span>
+            <button type="button" class="link" data-action="open-profile" data-name="${esc(file.author)}">
+              <img class="avatar avatar--xxs" src="${esc(store.avatarFor(file.author))}" alt="" referrerpolicy="no-referrer"> @${esc(file.author)}
+            </button>`}
+          </div>
+        </div>
+        <div class="file__actions">
+          ${manage ? `
+            <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="edit-file" data-id="${esc(file.id)}" title="Editar" aria-label="Editar archivo"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn--ghost btn--icon btn--sm btn--danger-text" data-action="request-delete" data-type="file" data-id="${esc(file.id)}" title="Borrar" aria-label="Borrar archivo"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}
+          <button type="button" class="btn btn--outline btn--sm" data-action="play-file" data-id="${esc(file.id)}"><i class="fa-regular fa-eye" aria-hidden="true"></i> Ver</button>
+          <button type="button" class="btn btn--gold btn--sm btn--icon" data-action="download-file" data-id="${esc(file.id)}" title="Descargar" aria-label="Descargar archivo"><i class="fa-solid fa-download" aria-hidden="true"></i></button>
+        </div>
+      </article>`;
+  }
+
+  const emptyBlock = (icon, text) => `
+    <div class="empty empty--inline"><div class="empty__icon"><i class="${icon}" aria-hidden="true"></i></div><h3 class="empty__title">${text}</h3></div>`;
+
+  function renderRepoFiles() {
+    const grid = document.getElementById('repoFilesGrid');
+    const q = U.norm(S.repoQuery);
+    const list = S.files.filter((f) => {
+      if (S.repoType !== 'all' && f.type !== S.repoType) return false;
+      if (!q) return true;
+      return U.norm(f.title).includes(q) || U.norm(f.description).includes(q) || U.norm(f.author).includes(q);
+    });
+
+    const isList = S.repoLayout === 'list';
+    document.getElementById('viewGridRepoBtn').setAttribute('aria-pressed', String(!isList));
+    document.getElementById('viewListRepoBtn').setAttribute('aria-pressed', String(isList));
+
+    if (!list.length) {
+      grid.className = 'file-grid file-grid--empty';
+      grid.innerHTML = emptyBlock('fa-regular fa-folder-open',
+        S.files.length ? 'Ningún archivo coincide con el filtro' : 'El repositorio está vacío');
+      return;
+    }
+    grid.className = `file-grid${isList ? ' file-grid--list' : ''}`;
+    grid.innerHTML = list.map((f) => fileCardHTML(f, { manage: store.canManage(f.author) })).join('');
+  }
+
+  function openRepoPlayer(fileId) {
+    const file = store.fileById(fileId);
+    if (!file) return;
+    U.setText('playerModalTitle', file.title);
+    U.setText('playerModalMeta', `Subido por ${file.author} · ${file.size}`);
+
+    const dl = document.getElementById('playerModalDownloadBtn');
+    dl.href = file.driveId ? ZW.drive.downloadUrl(file.driveId) : file.url;
+    dl.dataset.id = file.id;
+
+    const body = document.getElementById('playerModalBody');
+    const title = esc(file.title);
+    if (file.driveId) {
+      body.innerHTML = `<iframe src="${esc(ZW.drive.embedUrl(file.driveId))}" allow="autoplay; fullscreen" title="${title}"></iframe>`;
+    } else if (file.type === 'image') {
+      body.innerHTML = `<img src="${esc(file.url)}" alt="${title}" referrerpolicy="no-referrer">`;
+    } else if (file.type === 'video') {
+      body.innerHTML = `<video src="${esc(file.url)}" controls autoplay playsinline></video>`;
+    } else if (file.type === 'audio') {
+      body.innerHTML = `<div class="player__audio"><i class="fa-solid fa-compact-disc fa-spin" aria-hidden="true"></i><h3>${title}</h3><audio src="${esc(file.url)}" controls autoplay></audio></div>`;
+    } else {
+      body.innerHTML = `<div class="player__audio"><i class="fa-solid fa-file-shield" aria-hidden="true"></i><h3>${title}</h3><p>${esc(file.description)}</p></div>`;
+    }
+    openDialog('repoMediaPlayerModal');
+  }
+
+  /* ---------- Perfiles ---------- */
+
+  function renderMembersBar(activeName) {
+    const bar = document.getElementById('membersDirectoryBar');
+    const names = store.allKnownNames();
+    if (S.user && !store.isSuperAdmin() && !names.some((n) => U.same(n, S.user.name))) names.unshift(S.user.name);
+    if (!names.length) { bar.innerHTML = '<p class="muted">Todavía no hay miembros registrados.</p>'; return; }
+
+    bar.innerHTML = names.map((name) => {
+      const selected = U.same(activeName, name);
+      const isMe = S.user && U.same(S.user.name, name);
+      const photos = S.pins.filter((p) => U.same(p.author?.name, name)).length;
+      return `
+        <button type="button" class="member${selected ? ' is-active' : ''}" data-action="inspect-member" data-name="${esc(name)}" aria-pressed="${selected}">
+          <img class="avatar avatar--md" src="${esc(store.avatarFor(name))}" alt="" referrerpolicy="no-referrer">
+          <span class="member__text">
+            <strong>@${esc(name)}${isMe ? ' <em>tú</em>' : ''}</strong>
+            <small>${photos} ${photos === 1 ? 'foto' : 'fotos'}</small>
+          </span>
+        </button>`;
+    }).join('');
+  }
+
+  const PROFILE_TABS = ['photos', 'files', 'likes', 'comments'];
+  const PROFILE_TAB_IDS = { photos: 'Photos', files: 'Files', likes: 'Likes', comments: 'Comments' };
+
+  function switchProfileTab(tab) {
+    S.profileTab = PROFILE_TABS.includes(tab) ? tab : 'photos';
+    PROFILE_TABS.forEach((t) => {
+      const name = PROFILE_TAB_IDS[t];
+      show(document.getElementById(`profile${name}Section`), t === S.profileTab);
+      const btn = document.getElementById(`profileSubTab${name}`);
+      btn.classList.toggle('is-active', t === S.profileTab);
+      btn.setAttribute('aria-selected', String(t === S.profileTab));
+    });
+  }
+
+  function photoCardHTML(pin, { manage, likedBy }) {
+    return `
+      <article class="photo-card">
+        <button type="button" class="photo-card__media" data-action="open-pin" data-id="${esc(pin.id)}" aria-label="Abrir «${esc(pin.title)}»">
+          <img src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">
+          ${likedBy ? `<span class="pill pill--like is-liked photo-card__flag"><i class="fa-solid fa-heart" aria-hidden="true"></i> Le gusta a @${esc(likedBy)}</span>` : ''}
+        </button>
+        <div class="photo-card__body">
+          <h3 class="photo-card__title">${esc(pin.title)}</h3>
+          ${likedBy
+            ? `<p class="photo-card__desc">Por @${esc(pin.author?.name || 'Grupo')}</p>`
+            : `<p class="photo-card__desc">${esc(pin.description || '')}</p>`}
+        </div>
+        <div class="photo-card__foot">
+          <span class="photo-card__stats">
+            <span><i class="fa-solid fa-heart" aria-hidden="true"></i> ${pin.likes.length}</span>
+            <span><i class="fa-regular fa-comment" aria-hidden="true"></i> ${pin.comments.length}</span>
+          </span>
+          <span class="photo-card__actions">
+            ${manage ? `
+              <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="edit-pin" data-id="${esc(pin.id)}" title="Editar" aria-label="Editar foto"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn--ghost btn--icon btn--sm btn--danger-text" data-action="request-delete" data-type="pin" data-id="${esc(pin.id)}" title="Eliminar" aria-label="Eliminar foto"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>` : ''}
+          </span>
+        </div>
+      </article>`;
+  }
+
+  function renderProfile() {
+    if (!S.user && !S.inspected) return;
+    updateHeader();
+
+    const known = store.allKnownNames();
+    if (store.isSuperAdmin() && (!S.inspected || store.isHiddenName(S.inspected))) S.inspected = known[0] || 'Grupo';
+
+    const target = (S.inspected || (S.user && !store.isSuperAdmin() ? S.user.name : (known[0] || 'Grupo'))).trim();
+    const own = Boolean(S.user && !store.isSuperAdmin() && U.same(S.user.name, target));
+    const manage = own || store.isSuperAdmin();
+
+    renderMembersBar(target);
+
+    document.getElementById('profileBigAvatar').src = store.avatarFor(target);
+    U.setText('profileUserName', `@${target}`);
+    show(document.getElementById('changeAvatarBtn'), own);
+    show(document.getElementById('openEditProfileBtn'), own);
+    show(document.getElementById('backToMyOwnProfileBtn'), !own && !store.isSuperAdmin());
+    show(document.getElementById('adminDeleteUserFromProfileBtn'),
+      store.isSuperAdmin() && !U.same(target, 'grupo') && !store.isHiddenName(target));
+    document.getElementById('adminDeleteUserFromProfileBtn').dataset.id = target;
+
+    document.getElementById('profileRoleBadge').innerHTML = own
+      ? '<i class="fa-solid fa-user-check" aria-hidden="true"></i> Tu perfil'
+      : (store.isSuperAdmin()
+        ? '<i class="fa-solid fa-user-secret" aria-hidden="true"></i> Moderando'
+        : '<i class="fa-regular fa-eye" aria-hidden="true"></i> Perfil público');
+    U.setText('profileSubtitleText', own
+      ? 'Gestiona tu foto de perfil y revisa tus publicaciones, Me gusta y comentarios.'
+      : `Fotos, archivos, Me gusta y comentarios de @${target}.`);
+
+    const pins = S.pins.filter((p) => U.same(p.author?.name, target));
+    const files = S.files.filter((f) => U.same(f.author, target));
+    const liked = S.pins.filter((p) => (p.likes || []).some((u) => U.same(u, target)));
+    const comments = [];
+    S.pins.forEach((pin) => (pin.comments || []).forEach((comment) => {
+      if (U.same(comment.author, target)) comments.push({ pin, comment });
+    }));
+    comments.sort((a, b) => (Number(b.comment.createdAt) || 0) - (Number(a.comment.createdAt) || 0));
+
+    U.setText('profileStatPhotos', pins.length);
+    U.setText('profileStatFiles', files.length);
+    U.setText('profileStatLikes', liked.length);
+    U.setText('profileStatComments', comments.length);
+    U.setText('profileSubTabPhotos', `Fotos (${pins.length})`);
+    U.setText('profileSubTabFiles', `Archivos (${files.length})`);
+    U.setText('profileSubTabLikes', `Me gusta (${liked.length})`);
+    U.setText('profileSubTabComments', `Comentarios (${comments.length})`);
+    switchProfileTab(S.profileTab);
+
+    const photosGrid = document.getElementById('profilePhotosGrid');
+    photosGrid.className = pins.length ? 'photo-grid' : '';
+    photosGrid.innerHTML = pins.length
+      ? pins.map((p) => photoCardHTML(p, { manage })).join('')
+      : emptyBlock('fa-regular fa-image', `@${esc(target)} aún no ha subido fotos`);
+
+    const filesGrid = document.getElementById('profileFilesGrid');
+    filesGrid.className = files.length ? 'file-grid' : '';
+    filesGrid.innerHTML = files.length
+      ? files.map((f) => fileCardHTML(f, { manage, compact: true })).join('')
+      : emptyBlock('fa-regular fa-folder-open', `@${esc(target)} aún no ha subido archivos`);
+
+    const likesGrid = document.getElementById('profileLikesGrid');
+    likesGrid.className = liked.length ? 'photo-grid' : '';
+    likesGrid.innerHTML = liked.length
+      ? liked.map((p) => photoCardHTML(p, { manage: false, likedBy: target })).join('')
+      : emptyBlock('fa-regular fa-heart', `@${esc(target)} aún no ha dado Me gusta a ninguna foto`);
+
+    const commentList = document.getElementById('profileCommentsList');
+    commentList.className = comments.length ? 'comment-grid' : '';
+    commentList.innerHTML = comments.length
+      ? comments.map(({ pin, comment }) => `
+        <article class="comment-card" data-action="open-pin" data-id="${esc(pin.id)}" tabindex="0" role="button">
+          <img class="comment-card__thumb" src="${esc(store.pinImageUrl(pin))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">
+          <div class="comment-card__body">
+            <div class="comment-card__head">
+              <span>En <strong>${esc(pin.title)}</strong></span>
+              <time>${esc(comment.createdAt ? U.formatDateTime(comment.createdAt) : (comment.time || ''))}</time>
+            </div>
+            <p class="comment-card__text">«${esc(comment.text)}»</p>
+          </div>
+        </article>`).join('')
+      : emptyBlock('fa-regular fa-comments', `@${esc(target)} aún no ha escrito comentarios`);
+  }
+
+  /* ---------- Formularios de subida y edición ---------- */
+
+  function renderUploadPeople() {
+    document.getElementById('uploadPeopleSelector').innerHTML = store.allKnownNames().map((name) =>
+      `<button type="button" class="chip chip--small" data-action="add-person" data-name="${esc(name)}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${esc(name)}</button>`).join('');
+  }
+
+  function renderComboboxOptions(filterText = '') {
+    const list = document.getElementById('categoryDropdownList');
+    const input = document.getElementById('pinCategoryInput');
+    const query = U.norm(filterText);
+    const cats = store.allCategories();
+    const matches = cats.filter((c) => c.toLowerCase().includes(query));
+    const exact = cats.some((c) => c.toLowerCase() === query);
+
+    let html = matches.map((cat) => {
+      const count = S.pins.filter((p) => U.same(p.category, cat)).length;
+      const selected = U.same(input.value, cat);
+      return `<button type="button" class="combobox__option${selected ? ' is-selected' : ''}" data-action="select-category" data-value="${esc(cat)}">
+        <span><i class="fa-solid fa-hashtag" aria-hidden="true"></i> ${esc(cat)}</span><small>${count} ${count === 1 ? 'foto' : 'fotos'}</small></button>`;
+    }).join('');
+
+    if (query && !exact) {
+      html += `<button type="button" class="combobox__option combobox__option--create" data-action="create-category" data-value="${esc(filterText.trim())}">
+        <span><i class="fa-solid fa-plus" aria-hidden="true"></i> Crear categoría «${esc(filterText.trim())}»</span><small>Nueva</small></button>`;
+    }
+    list.innerHTML = html || '<div class="combobox__empty">Escribe un nombre para crear una categoría</div>';
+  }
+
+  const suggestionChips = (items, action, prefix = '', extra = '') =>
+    items.map((v) => `<button type="button" class="chip chip--small${extra}" data-action="${action}" data-value="${esc(v)}">${prefix}${esc(v)}</button>`).join('');
+
+  function openEditPin(pinId) {
+    const pin = store.pinById(pinId);
+    if (!pin) return;
+    document.getElementById('editPinIdInput').value = pin.id;
+    document.getElementById('editPinTitleInput').value = pin.title || '';
+    document.getElementById('editPinCategoryInput').value = pin.category || '';
+    document.getElementById('editPinPeopleInput').value = (pin.peopleInPhoto || []).join(', ');
+    document.getElementById('editPinDescInput').value = pin.description || '';
+
+    const admin = store.isSuperAdmin();
+    show(document.getElementById('editPinAuthorWrapper'), admin);
+    document.getElementById('editPinAuthorInput').value = pin.author?.name || 'Grupo';
+    document.getElementById('editPinAuthorSuggestions').innerHTML = admin
+      ? suggestionChips(['Grupo', ...store.allKnownNames()], 'set-author', '@') : '';
+    document.getElementById('editPinCategorySuggestions').innerHTML =
+      suggestionChips(store.allCategories(), 'set-edit-category', '#');
+    document.getElementById('editPinPeopleSuggestions').innerHTML =
+      suggestionChips(store.allKnownNames(), 'toggle-person', '+ ');
+    openDialog('editPinModal');
+  }
+
+  function openEditFile(fileId) {
+    const file = store.fileById(fileId);
+    if (!file) return;
+    document.getElementById('editFileIdInput').value = file.id;
+    document.getElementById('editFileTitleInput').value = file.title || '';
+    document.getElementById('editFileTypeInput').value = file.type || 'doc';
+    document.getElementById('editFileDescInput').value = file.description || '';
+
+    const admin = store.isSuperAdmin();
+    show(document.getElementById('editFileAuthorWrapper'), admin);
+    document.getElementById('editFileAuthorInput').value = file.author || 'Grupo';
+    document.getElementById('editFileAuthorSuggestions').innerHTML = admin
+      ? suggestionChips(['Grupo', ...store.allKnownNames()], 'set-file-author', '@') : '';
+    openDialog('editFileModal');
+  }
+
+  /* ---------- Administración y borrado ---------- */
+
+  function renderAdmin() {
+    if (!store.isSuperAdmin()) return;
+    const users = document.getElementById('adminUsersListContainer');
+    const names = store.allKnownNames();
+    users.innerHTML = names.length ? names.map((name) => {
+      const photos = S.pins.filter((p) => U.same(p.author?.name, name)).length;
+      const files = S.files.filter((f) => U.same(f.author, name)).length;
+      return `
+        <div class="admin-user">
+          <img class="avatar avatar--sm" src="${esc(store.avatarFor(name))}" alt="" referrerpolicy="no-referrer">
+          <div class="admin-user__text"><strong>@${esc(name)}</strong><small>${photos} fotos · ${files} archivos</small></div>
+          <button type="button" class="btn btn--danger-soft btn--sm" data-action="request-delete" data-type="user" data-id="${esc(name)}"><i class="fa-solid fa-user-xmark" aria-hidden="true"></i> Borrar</button>
+        </div>`;
+    }).join('') : '<p class="muted">No hay usuarios activos.</p>';
+
+    const cats = store.allCategories();
+    document.getElementById('adminCategoriesListContainer').innerHTML = cats.length ? cats.map((cat) => {
+      const count = S.pins.filter((p) => U.same(p.category, cat)).length;
+      return `<span class="chip-group chip-group--static"><span class="chip chip--bare">#${esc(cat)} <span class="chip__count">${count}</span></span>
+        <button type="button" class="chip-group__del" data-action="request-delete" data-type="category" data-id="${esc(cat)}" aria-label="Eliminar categoría ${esc(cat)}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button></span>`;
+    }).join('') : '<p class="muted">No hay categorías creadas.</p>';
+  }
+
+  function requestDelete(type, id) {
+    S.pendingDelete = { type, id };
+    const title = document.getElementById('confirmDeleteTitle');
+    const desc = document.getElementById('confirmDeleteDesc');
+
+    if (type === 'pin') {
+      title.textContent = `¿Eliminar la foto «${store.pinById(id)?.title || ''}»?`;
+      desc.textContent = 'Desaparecerá de la galería para todo el grupo.';
+    } else if (type === 'file') {
+      title.textContent = `¿Eliminar el archivo «${store.fileById(id)?.title || ''}»?`;
+      desc.textContent = 'Desaparecerá del repositorio para todo el grupo.';
+    } else if (type === 'user') {
+      const withContent = Boolean(document.getElementById('adminDeleteUserContentCheckbox').checked);
+      title.textContent = `¿Eliminar al usuario @${id}?`;
+      desc.textContent = withContent
+        ? `Se eliminarán su cuenta, sus Me gusta, sus comentarios y también todas sus fotos y archivos.`
+        : `Se eliminarán su cuenta, sus Me gusta, etiquetas y comentarios. Sus fotos y archivos se conservarán bajo el nombre «Grupo».`;
+    } else if (type === 'category') {
+      title.textContent = `¿Eliminar la categoría «#${id}»?`;
+      desc.textContent = 'Se quitará de la web y de todas las fotos que la tuvieran.';
+    }
+    openDialog('confirmDeleteModal');
+  }
+
+  /* ---------- Todo a la vez ---------- */
+
+  function renderAll() {
+    renderCategoryPills();
+    renderPersonChips();
+    renderYearSelect();
+    renderUploadPeople();
+    renderWall();
+    renderRepoTabs();
+    renderRepoFiles();
+    renderProfile();
+    renderAdmin();
+    updateCounters();
+    updateHeader();
+  }
+
+  ZW.ui = {
+    openDialog, closeDialog, toast,
+    updateCounters, updateHeader, setActiveTab,
+    renderCategoryPills, renderPersonChips, renderYearSelect, renderWall, markLoadedImages,
+    openPin, updateLikesUI, renderComments, renderPeopleTags, setViewerTools,
+    renderRepoTabs, renderRepoFiles, openRepoPlayer,
+    renderProfile, switchProfileTab, renderUploadPeople, renderComboboxOptions,
+    openEditPin, openEditFile, renderAdmin, requestDelete, renderAll, columnCount,
+  };
+})(window.ZW = window.ZW || {});
