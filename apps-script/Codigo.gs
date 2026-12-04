@@ -6,6 +6,12 @@
 const ROOT_FOLDER_ID = '1O76sINroVFYDOorAWeHrXdHlUtsNcdxI';
 const APP_KEY = 'prueba';
 
+// Copias de seguridad de la base de datos (carpeta "copias" dentro de la carpeta de la web)
+const BACKUP_FOLDER = 'copias';
+const BACKUP_EVERY_MINUTES = 60;   // como mucho una copia por hora
+const BACKUP_KEEP_DAYS = 60;       // se borran las de más de 60 días…
+const BACKUP_KEEP_MIN = 20;        // …pero siempre quedan al menos las 20 últimas
+
 // Webs desde las que se permite la subida directa de archivos grandes.
 const ALLOWED_ORIGINS = ['https://lavacatactica.github.io'];
 
@@ -64,8 +70,19 @@ function doPost(e) {
 
   if (data.action === 'save_db') {
     const existing = root.getFilesByName('zuloweb_db.json');
-    if (existing.hasNext()) existing.next().setContent(JSON.stringify(data.db));
-    else root.createFile('zuloweb_db.json', JSON.stringify(data.db), MimeType.PLAIN_TEXT);
+    if (existing.hasNext()) {
+      const dbFile = existing.next();
+      const current = dbFile.getBlob().getDataAsString();
+      const problem = looksDestructive(current, data.db);
+      if (problem) {
+        guardarCopia(root, current, 'bloqueado');
+        return json({ error: 'Cambio bloqueado: ' + problem });
+      }
+      copiaSiToca(root, current);
+      dbFile.setContent(JSON.stringify(data.db));
+    } else {
+      root.createFile('zuloweb_db.json', JSON.stringify(data.db), MimeType.PLAIN_TEXT);
+    }
     return json({ ok: true });
   }
 
@@ -148,4 +165,101 @@ function autorizar() {
   DriveApp.getFolderById(ROOT_FOLDER_ID).getName();
   UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest', { muteHttpExceptions: true });
   Logger.log('Permisos concedidos. Ya puedes publicar una nueva versión.');
+}
+
+
+/* =====================================================================
+   COPIAS DE SEGURIDAD
+   Antes de guardar cambios, si la última copia tiene más de una hora,
+   se guarda el estado anterior en la carpeta "copias".
+   ===================================================================== */
+
+function getBackupFolder(root) {
+  return getSubfolder(root, BACKUP_FOLDER);
+}
+
+function guardarCopia(root, content, etiqueta) {
+  const stamp = Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd_HH-mm-ss');
+  const name = 'zuloweb_db_' + stamp + (etiqueta ? '_' + etiqueta : '') + '.json';
+  getBackupFolder(root).createFile(name, content, MimeType.PLAIN_TEXT);
+  limpiarCopias(root);
+  return name;
+}
+
+function copiaSiToca(root, content) {
+  const files = listarCopias(root);
+  const last = files.length ? files[0].getDateCreated().getTime() : 0;
+  if (Date.now() - last >= BACKUP_EVERY_MINUTES * 60 * 1000) guardarCopia(root, content);
+}
+
+/** Copias ordenadas de la más nueva a la más antigua. */
+function listarCopias(root) {
+  const out = [];
+  const it = getBackupFolder(root).getFiles();
+  while (it.hasNext()) out.push(it.next());
+  out.sort(function (a, b) { return b.getDateCreated().getTime() - a.getDateCreated().getTime(); });
+  return out;
+}
+
+function limpiarCopias(root) {
+  const limit = Date.now() - BACKUP_KEEP_DAYS * 24 * 60 * 60 * 1000;
+  listarCopias(root).forEach(function (f, i) {
+    if (i >= BACKUP_KEEP_MIN && f.getDateCreated().getTime() < limit) f.setTrashed(true);
+  });
+}
+
+/**
+ * Freno de emergencia: la web nunca borra metadatos (solo los marca como borrados),
+ * así que un guardado que vacía usuarios o pierde gran parte de los datos es un error
+ * o alguien con malas intenciones. Se rechaza y se guarda una copia por si acaso.
+ */
+function looksDestructive(currentText, next) {
+  let cur;
+  try { cur = JSON.parse(currentText); } catch (e) { return null; }
+  if (!cur) return null;
+  if (!next || typeof next !== 'object') return 'base de datos vacía';
+  const curUsers = (cur.users || []).length, nextUsers = (next.users || []).length;
+  if (curUsers >= 2 && nextUsers === 0) return 'se borrarían todos los usuarios';
+  const curKeys = Object.keys(cur.pinMetadataMap || {}).length;
+  const nextKeys = Object.keys(next.pinMetadataMap || {}).length;
+  if (curKeys >= 10 && nextKeys < curKeys * 0.5) return 'se perderían ' + (curKeys - nextKeys) + ' de ' + curKeys + ' datos de fotos';
+  return null;
+}
+
+/** Ejecuta esto una vez desde el editor para crear la primera copia y comprobar que funciona. */
+function hacerCopiaAhora() {
+  const root = DriveApp.getFolderById(ROOT_FOLDER_ID);
+  const it = root.getFilesByName('zuloweb_db.json');
+  if (!it.hasNext()) { Logger.log('No hay base de datos todavía.'); return; }
+  const name = guardarCopia(root, it.next().getBlob().getDataAsString(), 'manual');
+  Logger.log('Copia creada: ' + name + ' (carpeta "' + BACKUP_FOLDER + '")');
+}
+
+/**
+ * RESTAURAR: escribe entre las comillas el nombre del archivo de copia que quieres recuperar
+ * (está en la carpeta "copias" de Drive), elige esta función arriba y pulsa ▶ Ejecutar.
+ * Si lo dejas vacío, se restaura la copia más reciente. Antes se guarda una copia del estado actual.
+ */
+const COPIA_A_RESTAURAR = '';
+
+function restaurarCopia() {
+  const root = DriveApp.getFolderById(ROOT_FOLDER_ID);
+  const copias = listarCopias(root);
+  const elegida = COPIA_A_RESTAURAR
+    ? copias.filter(function (f) { return f.getName() === COPIA_A_RESTAURAR; })[0]
+    : copias.filter(function (f) { return f.getName().indexOf('_antes-de-restaurar') === -1; })[0];
+  if (!elegida) { Logger.log('No encuentro esa copia.'); return; }
+
+  const contenido = elegida.getBlob().getDataAsString();
+  JSON.parse(contenido); // comprueba que es válida antes de tocar nada
+
+  const it = root.getFilesByName('zuloweb_db.json');
+  if (it.hasNext()) {
+    const dbFile = it.next();
+    guardarCopia(root, dbFile.getBlob().getDataAsString(), 'antes-de-restaurar');
+    dbFile.setContent(contenido);
+  } else {
+    root.createFile('zuloweb_db.json', contenido, MimeType.PLAIN_TEXT);
+  }
+  Logger.log('Restaurada: ' + elegida.getName() + '. Pide a todos que recarguen la web.');
 }

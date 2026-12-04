@@ -168,7 +168,7 @@
       } catch (e) { /* sin conexión: se sube lo local */ }
 
       store.saveCache();
-      await fetch(C.bridgeUrl, {
+      const saved = await fetch(C.bridgeUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
@@ -177,6 +177,11 @@
           db: { users: S.members, categories: S.categories, pinMetadataMap: S.meta },
         }),
       });
+      const answer = await saved.json().catch(() => null);
+      if (answer && answer.error) {
+        // El script frena guardados que borrarían gran parte de los datos
+        ZW.ui.toast(`No se guardó: ${answer.error}. Recarga la página.`, 'fa-shield-halved', 'danger');
+      }
     } catch (e) { /* se reintentará en el siguiente cambio */ } finally {
       S.syncing = false;
     }
