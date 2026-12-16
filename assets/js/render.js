@@ -294,7 +294,16 @@
     const box = document.getElementById('modalPeopleTags');
     const people = (pin.peopleInPhoto || []).filter(Boolean);
     show(section, people.length > 0);
-    box.innerHTML = people.map((p) => `
+    // Como mucho 6 a la vista; el resto con «Ver todos»
+    const MAX = 6;
+    if (S.peopleExpandedFor !== pin.id) S.peopleExpanded = false;
+    S.peopleExpandedFor = pin.id;
+    const visible = S.peopleExpanded ? people : people.slice(0, MAX);
+    const toggle = people.length > MAX
+      ? `<button type="button" class="chip chip--more" data-action="toggle-viewer-people" aria-expanded="${S.peopleExpanded}">${
+        S.peopleExpanded ? 'Ver menos' : `Ver todos (${people.length})`}</button>`
+      : '';
+    box.innerHTML = visible.map((p) => `
       <span class="chip-group chip-group--static">
         <button type="button" class="chip chip--bare" data-action="open-profile" data-name="${esc(p)}" title="Ver perfil de @${esc(p)}">
           <i class="fa-regular fa-user" aria-hidden="true"></i> @${esc(p)}
@@ -302,7 +311,7 @@
         <button type="button" class="chip-group__del" data-action="filter-person-from-viewer" data-value="${esc(p)}" title="Ver fotos donde sale @${esc(p)}" aria-label="Filtrar por ${esc(p)}">
           <i class="fa-solid fa-filter" aria-hidden="true"></i>
         </button>
-      </span>`).join('');
+      </span>`).join('') + toggle;
   }
 
   function updateLikesUI(pin) {

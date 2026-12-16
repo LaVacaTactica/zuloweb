@@ -951,3 +951,6 @@ video.dropzone__preview { width: 100%; background: #000; }
 .tile__top .pill span { overflow: hidden; text-overflow: ellipsis; }
 .tile__top .pill--tag { flex: 0 1 auto; text-overflow: ellipsis; }
 @media (max-width: 560px) { .tile__top .pill--tag { display: none; } }
+
+.chip--more { color: var(--gold-hi); border-style: dashed; border-color: var(--gold-line); background: transparent; }
+.chip--more:hover { background: rgba(201, 169, 106, 0.1); }
