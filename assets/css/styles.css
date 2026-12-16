@@ -275,12 +275,12 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
   content: ''; position: absolute; inset: 8px; border-radius: 18px; pointer-events: none;
   border: 1px solid rgba(201, 169, 106, 0.14);
 }
+/* Logo del grupo (assets/img/logo.jpeg, recortado al círculo en logo-320.jpg) */
 .auth__crest {
-  width: 76px; height: 76px; margin: 0 auto 4px; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle at 30% 25%, rgba(201, 169, 106, 0.2), transparent 70%), var(--bg-input);
-  border: 1px solid var(--gold-line); box-shadow: 0 0 0 6px rgba(201, 169, 106, 0.06), 0 0 40px rgba(201, 169, 106, 0.18);
+  width: 104px; height: 104px; margin: 0 auto 6px; border-radius: 50%; overflow: hidden;
+  box-shadow: 0 0 0 6px rgba(201, 169, 106, 0.06), 0 0 44px rgba(201, 169, 106, 0.22);
 }
-.auth__crest svg { width: 64px; height: 64px; }
+.auth__crest img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .auth__title {
   font-family: var(--font-display); font-weight: 600; text-align: center; letter-spacing: 0.04em;
   font-size: 2.7rem; line-height: 1; margin-top: -2px;
@@ -309,10 +309,9 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 }
 .brand { display: flex; align-items: center; gap: 12px; text-align: left; justify-self: start; }
 .brand__mark {
-  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
-  border: 1px solid var(--gold-line); background: var(--bg-input); transition: box-shadow 0.3s;
+  width: 56px; height: 56px; border-radius: 50%; overflow: hidden; flex: none; transition: box-shadow 0.3s;
 }
-.brand__mark svg { width: 42px; height: 42px; }
+.brand__mark img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .brand:hover .brand__mark { box-shadow: 0 0 0 4px rgba(201, 169, 106, 0.1), 0 0 24px rgba(201, 169, 106, 0.25); }
 .brand__text { display: grid; line-height: 1.1; }
 .brand__name { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; letter-spacing: 0.05em; color: var(--text); }
@@ -837,8 +836,7 @@ dialog.modal--stage::backdrop { background: #000; }
 @media (max-width: 900px) {
   :root { --topbar-h: 60px; }
   .topbar__inner { grid-template-columns: 1fr auto; padding: 0 16px; }
-  .brand__mark { width: 46px; height: 46px; }
-  .brand__mark svg { width: 38px; height: 38px; }
+  .brand__mark { width: 48px; height: 48px; }
 
   /* Navegación inferior, como en una app */
   .tabs {
