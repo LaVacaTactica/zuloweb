@@ -1104,3 +1104,10 @@ a.btn { text-decoration: none; }
   .viewer__stage.has-video .viewer__close { top: 8px; left: 10px; }
   .viewer__stage.has-video .viewer__nav { top: calc(50% + 28px); }
 }
+
+/* iPhone: si un campo tiene letra de menos de 16 px, al escribir amplía la página y no
+   la vuelve a alejar (la web queda «con zoom» y cortada por los lados). En pantallas
+   táctiles, todos los campos van a 16 px. */
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  input, select, textarea, .input, .search--sm .input, .select select { font-size: 16px !important; }
+}
