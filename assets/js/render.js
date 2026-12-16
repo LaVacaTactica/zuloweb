@@ -618,8 +618,8 @@
     list.innerHTML = rows || '<p class="person-list__empty">Nadie con ese nombre.</p>';
   }
 
-  const PROFILE_TABS = ['photos', 'files', 'likes', 'comments'];
-  const PROFILE_TAB_IDS = { photos: 'Photos', files: 'Files', likes: 'Likes', comments: 'Comments' };
+  const PROFILE_TABS = ['photos', 'tagged', 'files', 'likes', 'comments'];
+  const PROFILE_TAB_IDS = { photos: 'Photos', tagged: 'Tagged', files: 'Files', likes: 'Likes', comments: 'Comments' };
 
   function switchProfileTab(tab) {
     S.profileTab = PROFILE_TABS.includes(tab) ? tab : 'photos';
@@ -632,7 +632,7 @@
     });
   }
 
-  function photoCardHTML(pin, { manage, likedBy }) {
+  function photoCardHTML(pin, { manage, likedBy, byline }) {
     return `
       <article class="photo-card">
         <button type="button" class="photo-card__media" data-action="open-pin" data-id="${esc(pin.id)}" aria-label="Abrir «${esc(pin.title)}»">
@@ -642,8 +642,8 @@
         </button>
         <div class="photo-card__body">
           <h3 class="photo-card__title">${esc(pin.title)}</h3>
-          ${likedBy
-            ? `<p class="photo-card__desc">Por @${esc(pin.author?.name || 'Grupo')}</p>`
+          ${likedBy || byline
+            ? `<p class="photo-card__desc">Subida por @${esc(pin.author?.name || 'Grupo')}</p>`
             : `<p class="photo-card__desc">${esc(pin.description || '')}</p>`}
         </div>
         <div class="photo-card__foot">
@@ -688,12 +688,14 @@
         ? '<i class="fa-solid fa-user-secret" aria-hidden="true"></i> Moderando'
         : '<i class="fa-regular fa-eye" aria-hidden="true"></i> Perfil público');
     U.setText('profileSubtitleText', own
-      ? 'Gestiona tu foto de perfil y revisa tus publicaciones, Me gusta y comentarios.'
-      : `Fotos, archivos, Me gusta y comentarios de @${target}.`);
+      ? 'Gestiona tu foto de perfil y revisa lo que has subido, las fotos en las que sales, tus Me gusta y comentarios.'
+      : `Fotos que ha subido, fotos en las que sale, archivos, Me gusta y comentarios de @${target}.`);
 
     const pins = S.pins.filter((p) => U.same(p.author?.name, target));
     const files = S.files.filter((f) => U.same(f.author, target));
     const liked = S.pins.filter((p) => (p.likes || []).some((u) => U.same(u, target)));
+    // Fotos y vídeos en los que está etiquetada esta persona (los suba quien los suba)
+    const tagged = S.pins.filter((p) => (p.peopleInPhoto || []).some((u) => U.same(u, target)));
     const comments = [];
     S.pins.forEach((pin) => (pin.comments || []).forEach((comment) => {
       if (U.same(comment.author, target)) comments.push({ pin, comment });
@@ -701,10 +703,12 @@
     comments.sort((a, b) => (Number(b.comment.createdAt) || 0) - (Number(a.comment.createdAt) || 0));
 
     U.setText('profileStatPhotos', pins.length);
+    U.setText('profileStatTagged', tagged.length);
     U.setText('profileStatFiles', files.length);
     U.setText('profileStatLikes', liked.length);
     U.setText('profileStatComments', comments.length);
-    U.setText('profileSubTabPhotos', `Fotos (${pins.length})`);
+    U.setText('profileSubTabPhotos', `Subidas (${pins.length})`);
+    U.setText('profileSubTabTagged', `Sale en (${tagged.length})`);
     U.setText('profileSubTabFiles', `Archivos (${files.length})`);
     U.setText('profileSubTabLikes', `Me gusta (${liked.length})`);
     U.setText('profileSubTabComments', `Comentarios (${comments.length})`);
@@ -715,6 +719,16 @@
     photosGrid.innerHTML = pins.length
       ? pins.map((p) => photoCardHTML(p, { manage })).join('')
       : emptyBlock('fa-regular fa-image', `@${esc(target)} aún no ha subido fotos`);
+
+    const taggedGrid = document.getElementById('profileTaggedGrid');
+    taggedGrid.className = tagged.length ? 'photo-grid' : '';
+    taggedGrid.innerHTML = tagged.length
+      ? tagged.map((p) => photoCardHTML(p, {
+        manage: store.isSuperAdmin() || Boolean(own && U.same(p.author?.name, target)), byline: true,
+      })).join('')
+      : emptyBlock('fa-solid fa-user-tag', own
+        ? 'Aún no te han etiquetado en ninguna foto'
+        : `Aún no han etiquetado a @${esc(target)} en ninguna foto`);
 
     const filesGrid = document.getElementById('profileFilesGrid');
     filesGrid.className = files.length ? 'file-grid' : '';

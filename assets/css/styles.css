@@ -617,12 +617,12 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 .profile__sub { color: var(--text-mute); font-size: 0.9rem; max-width: 56ch; }
 .profile__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 
-.profile__stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin: 0; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.profile__stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; margin: 0; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .profile__stats > div { background: var(--bg-card); padding: 16px 12px; text-align: center; }
 .profile__stats dt { font-size: 0.66rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-mute); }
 .profile__stats dd { margin: 2px 0 0; font-family: var(--font-display); font-size: 2rem; font-weight: 600; color: var(--gold-hi); line-height: 1.1; }
 
-.underline-tabs { display: flex; gap: 28px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; margin-bottom: -10px; }
+.underline-tabs { display: flex; flex-wrap: wrap; column-gap: 26px; row-gap: 2px; overflow-x: visible; border-bottom: 1px solid var(--line); scrollbar-width: none; margin-bottom: -10px; }
 .underline-tabs::-webkit-scrollbar { display: none; }
 .underline-tabs button {
   position: relative; padding: 4px 0 14px; font-size: 0.86rem; font-weight: 500; white-space: nowrap;
@@ -857,7 +857,12 @@ dialog.modal--stage::backdrop { background: #000; }
   .masonry, .masonry__col { gap: 12px; }
   .toolbar__people { align-items: stretch; flex-direction: column; gap: 8px; }
   .profile { padding: 22px; }
-  .profile__stats { grid-template-columns: repeat(2, 1fr); }
+  /* 5 cifras en el móvil: 3 arriba y 2 abajo */
+  .profile__stats { grid-template-columns: repeat(6, 1fr); }
+  .profile__stats > div { grid-column: span 2; padding: 12px 6px; }
+  .profile__stats > div:nth-child(n + 4) { grid-column: span 3; }
+  .profile__stats dt { letter-spacing: 0.1em; }
+  .profile__stats dd { font-size: 1.6rem; }
   .comment-grid { grid-template-columns: 1fr; }
   .file-grid { grid-template-columns: 1fr; }
 

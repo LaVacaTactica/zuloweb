@@ -1399,7 +1399,7 @@
     byId('backToMyOwnProfileBtn').addEventListener('click', () => { if (S.user) { S.inspected = S.user.name; ui.renderProfile(); } });
 
     // Perfil
-    ['Photos', 'Files', 'Likes', 'Comments'].forEach((name) => {
+    ['Photos', 'Tagged', 'Files', 'Likes', 'Comments'].forEach((name) => {
       byId(`profileSubTab${name}`).addEventListener('click', () => ui.switchProfileTab(name.toLowerCase()));
     });
     byId('changeAvatarBtn').addEventListener('click', () => byId('avatarFileInput').click());
