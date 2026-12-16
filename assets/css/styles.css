@@ -1067,3 +1067,16 @@ video.dropzone__preview { width: 100%; background: #000; }
   .tile__stats { gap: 4px; min-width: 0; }
 }
 .link-btn--inline { margin: 0 0 0 4px; align-self: center; }
+
+/* Reproductor del Repositorio: vídeo a su tamaño (sin barras enormes en el móvil) */
+.player--video, .player--image, .player--audio { min-height: 0; }
+.player--video { display: flex; flex-direction: column; }
+.player video.player__video { display: block; width: 100%; height: auto; max-height: 70dvh; object-fit: contain; background: #000; }
+.player .video-frame.player__video { width: 100%; height: auto; max-height: 70dvh; aspect-ratio: 16 / 9; }
+.player .video-frame.player__video iframe { height: 100%; }
+.player--video .viewer__note { padding: 10px 16px 12px; margin: 0; }
+@media (max-width: 560px) {
+  .player--doc iframe { height: 62dvh; }
+  .sheet--player .sheet__foot { flex-wrap: wrap; }
+}
+a.btn { text-decoration: none; }

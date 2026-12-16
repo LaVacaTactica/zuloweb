@@ -553,7 +553,21 @@
 
     const body = document.getElementById('playerModalBody');
     const title = esc(file.title);
-    if (file.driveId) {
+    body.className = `player player--${file.type || 'other'}`;
+    if (file.driveId && file.type === 'video') {
+      // Reproductor del navegador con el archivo original (bien en el móvil); si no puede
+      // (archivo muy grande o formato raro), el de Drive en formato 16:9
+      mountVideo(body, { driveId: file.driveId, title: file.title, createdAt: file.createdAt, mediaType: 'video' }, { className: 'player__video' });
+    } else if (file.driveId && file.type === 'audio') {
+      body.innerHTML = `<div class="player__audio"><i class="fa-solid fa-compact-disc fa-spin" aria-hidden="true"></i><h3>${title}</h3><audio src="${esc(ZW.drive.videoStreamUrl(file.driveId))}" controls autoplay></audio></div>`;
+      body.querySelector('audio').addEventListener('error', () => {
+        body.className = 'player player--doc';
+        body.innerHTML = `<iframe src="${esc(ZW.drive.embedUrl(file.driveId))}" allow="autoplay" title="${title}"></iframe>`;
+      });
+    } else if (file.driveId && file.type === 'image') {
+      body.innerHTML = `<img src="${esc(ZW.drive.thumbnailUrl(file.driveId))}" alt="${title}" referrerpolicy="no-referrer" data-drive-id="${esc(file.driveId)}">`;
+    } else if (file.driveId) {
+      body.className = 'player player--doc';
       body.innerHTML = `<iframe src="${esc(ZW.drive.embedUrl(file.driveId))}" allow="autoplay; fullscreen" title="${title}"></iframe>`;
     } else if (file.type === 'image') {
       body.innerHTML = `<img src="${esc(file.url)}" alt="${title}" referrerpolicy="no-referrer">`;
