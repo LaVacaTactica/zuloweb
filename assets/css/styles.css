@@ -277,7 +277,7 @@ input[type='search']::-webkit-search-cancel-button { display: none; }
 }
 /* Logo del grupo (assets/img/logo.jpeg, recortado al círculo en logo-320.jpg) */
 .auth__crest {
-  width: 104px; height: 104px; margin: 0 auto 6px; border-radius: 50%; overflow: hidden;
+  width: 132px; height: 132px; margin: 4px auto 18px; border-radius: 50%; overflow: hidden;
   box-shadow: 0 0 0 6px rgba(201, 169, 106, 0.06), 0 0 44px rgba(201, 169, 106, 0.22);
 }
 .auth__crest img { display: block; width: 100%; height: 100%; object-fit: cover; }
