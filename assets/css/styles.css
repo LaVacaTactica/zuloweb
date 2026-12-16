@@ -1089,3 +1089,18 @@ a.btn { text-decoration: none; }
 }
 .video-loading[hidden] { display: none; }
 .player--video { position: relative; }
+
+.video-unmute {
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 3;
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 0.86rem; font-weight: 600; color: #12100b; background: var(--gold); border: 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.video-unmute[hidden] { display: none; }
+@media (max-width: 900px) {
+  /* Vídeo en el móvil: la X va en una franja propia, sin tapar los controles del reproductor */
+  .viewer__stage.has-video { padding-top: 56px; height: calc(clamp(240px, calc(100vw * var(--media-ratio, 1)), 74dvh) + 56px); }
+  .viewer__stage.has-video .viewer__media { top: 56px; }
+  .viewer__stage.has-video .viewer__close { top: 8px; left: 10px; }
+  .viewer__stage.has-video .viewer__nav { top: calc(50% + 28px); }
+}

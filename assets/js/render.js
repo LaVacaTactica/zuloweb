@@ -329,6 +329,22 @@
     loading.className = 'video-loading';
     loading.hidden = true;
 
+    // Botón para activar el sonido si el móvil obliga a empezar en silencio
+    const unmute = document.createElement('button');
+    unmute.type = 'button';
+    unmute.className = 'video-unmute';
+    unmute.hidden = true;
+    unmute.innerHTML = '<i class="fa-solid fa-volume-high" aria-hidden="true"></i> Activar sonido';
+    unmute.addEventListener('click', (e) => { e.stopPropagation(); video.muted = false; unmute.hidden = true; video.play().catch(() => {}); });
+    video.addEventListener('volumechange', () => { if (!video.muted) unmute.hidden = true; });
+
+    /** Reproduce con sonido; solo si el navegador no lo permite, en silencio y con el botón. */
+    const tryPlay = () => video.play().catch((err) => {
+      if (!err || err.name !== 'NotAllowedError') return; // p. ej. la fuente falló: no es cosa del sonido
+      video.muted = true;
+      video.play().then(() => { unmute.hidden = false; }).catch(() => {});
+    });
+
     /**
      * Safari en iPhone pide el vídeo sin decir desde qué web viene, y la clave (limitada a
      * esta web) lo rechaza. La propia web sí puede descargarlo: lo baja con su progreso y
@@ -366,7 +382,7 @@
         lastBlobUrl = URL.createObjectURL(blob);
         loading.hidden = true;
         video.src = lastBlobUrl;
-        if (autoplay) video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+        if (autoplay) tryPlay();
         return true;
       } catch (e) {
         reasons.push('no se pudo descargar el vídeo');
@@ -387,7 +403,7 @@
       idx += 1;
       // Si ya se probó la API, el enlace de descarga normal tampoco servirá en Safari
       if (triedBlob) { useDriveFrame(); return; }
-      if (idx < sources.length) { video.src = sources[idx]; if (autoplay) video.play().catch(() => {}); }
+      if (idx < sources.length) { video.src = sources[idx]; if (autoplay) tryPlay(); }
       else useDriveFrame();
     });
     if (onEnded) video.addEventListener('ended', onEnded);
@@ -397,10 +413,11 @@
     if (!sources.length) { useDriveFrame(); return null; }
     container.appendChild(video);
     container.appendChild(loading);
+    container.appendChild(unmute);
     video.src = sources[0];
-    if (autoplay) {
-      video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
-    }
+    // Se llama justo al tocar: así el móvil «recuerda» el toque y deja sonar el vídeo
+    // aunque luego haya que descargarlo antes de que empiece
+    if (autoplay) tryPlay();
     return video;
   }
 
@@ -503,6 +520,7 @@
     const stage = media.closest('.viewer__stage');
     const setRatio = (w, h) => { if (w && h) stage.style.setProperty('--media-ratio', Math.min(2, h / w).toFixed(4)); };
     stage.style.setProperty('--media-ratio', store.isVideo(pin) ? '0.5625' : '1');
+    stage.classList.toggle('has-video', store.isVideo(pin));
     if (store.isVideo(pin)) {
       const v = mountVideo(media, pin, { loop: true, onFallback: () => setRatio(16, 9) });
       if (v) v.addEventListener('loadedmetadata', () => setRatio(v.videoWidth, v.videoHeight));
