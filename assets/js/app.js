@@ -981,7 +981,7 @@
         box.classList.remove('is-indeterminate');
         bar.style.width = `${pct}%`;
         U.setText(`${prefix}PercentText`, `${pct}%`);
-        document.title = `${pct}% · Subiendo · ${baseTitle}`;
+        document.title = `${pct}% · Subiendo`;
         if (!sent || !total) return;
         const now = Date.now();
         if (now - lastT >= 1000 || sent === total) {
