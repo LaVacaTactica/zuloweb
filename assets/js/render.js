@@ -287,26 +287,18 @@
    * Reproductor de vídeo. Primero intenta el archivo original en <video> (va al instante
    * y permite saber cuándo termina); si el navegador no puede, usa el reproductor de Drive.
    */
+  // Vídeo descargado por la propia web (para Safari en iPhone); se libera al abrir otro
+  let lastBlobUrl = null;
+  const BLOB_MAX_BYTES = 150 * 1024 * 1024;
+
   function mountVideo(container, pin, opts = {}) {
     const { autoplay = true, onEnded, onFallback, loop = false, className = 'viewer__video' } = opts;
+    if (lastBlobUrl) { URL.revokeObjectURL(lastBlobUrl); lastBlobUrl = null; }
     const poster = store.pinImageUrl(pin);
     const sources = [pin.localVideoUrl, ...(pin.driveId ? ZW.drive.mediaSources(pin.driveId) : [])].filter(Boolean);
     const reasons = [];
     let idx = 0;
-
-    /** Pregunta a Google por qué no se pudo leer el vídeo (clave mal restringida, API sin activar…). */
-    async function explain(url) {
-      if (!url || !url.includes('googleapis.com')) return;
-      try {
-        const res = await fetch(url, { headers: { Range: 'bytes=0-1' } });
-        if (!res.ok) {
-          const data = await res.json().catch(() => null);
-          reasons.push(`Google: ${(data && data.error && data.error.message) || `error ${res.status}`}`);
-        } else {
-          reasons.push(`el navegador no pudo abrir el vídeo (${res.headers.get('content-type') || 'tipo desconocido'})`);
-        }
-      } catch (e) { reasons.push('no se pudo conectar con la API de Drive'); }
-    }
+    let triedBlob = false;
 
     const useDriveFrame = async () => {
       if (!pin.driveId) { container.innerHTML = '<p class="viewer__note">No se puede reproducir este vídeo.</p>'; return; }
@@ -332,10 +324,69 @@
     video.preload = 'metadata';
     video.loop = loop && !onEnded;
     if (poster && !poster.startsWith('https://drive.google.com/thumbnail')) video.poster = poster;
+
+    const loading = document.createElement('div');
+    loading.className = 'video-loading';
+    loading.hidden = true;
+
+    /**
+     * Safari en iPhone pide el vídeo sin decir desde qué web viene, y la clave (limitada a
+     * esta web) lo rechaza. La propia web sí puede descargarlo: lo baja con su progreso y
+     * se lo da ya cargado al reproductor.
+     */
+    async function playFromBlob(url) {
+      triedBlob = true;
+      loading.hidden = false;
+      loading.textContent = 'Cargando vídeo…';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          reasons.push(`Google: ${(data && data.error && data.error.message) || `error ${res.status}`}`);
+          return false;
+        }
+        const total = Number(res.headers.get('content-length')) || 0;
+        if (total > BLOB_MAX_BYTES) { reasons.push('vídeo demasiado grande para cargarlo entero'); return false; }
+        const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+        let blob;
+        if (reader) {
+          const chunks = []; let got = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value); got += value.length;
+            if (got > BLOB_MAX_BYTES) { reader.cancel(); reasons.push('vídeo demasiado grande para cargarlo entero'); return false; }
+            loading.textContent = total ? `Cargando vídeo… ${Math.round((got / total) * 100)}%` : `Cargando vídeo… ${U.formatBytes(got)}`;
+          }
+          blob = new Blob(chunks, { type: res.headers.get('content-type') || 'video/mp4' });
+        } else {
+          blob = await res.blob();
+        }
+        if (!container.contains(video)) return true; // se cerró o se cambió de vídeo mientras tanto
+        lastBlobUrl = URL.createObjectURL(blob);
+        loading.hidden = true;
+        video.src = lastBlobUrl;
+        if (autoplay) video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+        return true;
+      } catch (e) {
+        reasons.push('no se pudo descargar el vídeo');
+        return false;
+      }
+    }
+
     video.addEventListener('error', async () => {
       const failed = sources[idx];
-      if (failed && failed.includes('googleapis.com')) await explain(failed);
+      if (failed && failed.includes('googleapis.com') && !triedBlob) {
+        if (await playFromBlob(failed)) return;
+        loading.hidden = true;
+      } else if (failed && failed.startsWith('blob:') && lastBlobUrl && failed === lastBlobUrl) {
+        reasons.push('el navegador no sabe reproducir este formato');
+        useDriveFrame();
+        return;
+      }
       idx += 1;
+      // Si ya se probó la API, el enlace de descarga normal tampoco servirá en Safari
+      if (triedBlob) { useDriveFrame(); return; }
       if (idx < sources.length) { video.src = sources[idx]; if (autoplay) video.play().catch(() => {}); }
       else useDriveFrame();
     });
@@ -345,6 +396,7 @@
     container.innerHTML = '';
     if (!sources.length) { useDriveFrame(); return null; }
     container.appendChild(video);
+    container.appendChild(loading);
     video.src = sources[0];
     if (autoplay) {
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
