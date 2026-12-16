@@ -1232,6 +1232,11 @@
       S.person = U.same(S.person, v) ? '' : v;
       ui.renderPersonChips(); ui.renderWall();
     },
+    'toggle-more': (el) => {
+      const k = el.dataset.key;
+      S.expanded[k] = !S.expanded[k];
+      if (k === 'people') ui.renderPersonChips(); else ui.renderCategoryPills();
+    },
     'toggle-viewer-people': () => {
       S.peopleExpanded = !S.peopleExpanded;
       const pin = store.pinById(S.openPinId);

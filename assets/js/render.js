@@ -92,7 +92,8 @@
       pressed: S.category === 'all', attrs: 'data-action="filter-category" data-value="all"',
     });
 
-    store.allCategories().forEach((cat) => {
+    const cats = store.allCategories();
+    limitList(cats, 'categories', 8, (c) => U.same(S.category, c)).forEach((cat) => {
       const selected = U.same(S.category, cat);
       html += `
         <span class="chip-group${selected ? ' is-pressed' : ''}">
@@ -106,17 +107,34 @@
     html += chip('<i class="fa-solid fa-heart" aria-hidden="true"></i> Mis favoritos', {
       pressed: S.category === 'liked', attrs: 'data-action="filter-category" data-value="liked"',
     });
+    if (cats.length > 8) html += moreChip('categories', cats.length);
     container.innerHTML = html;
   }
 
+  /** Botón «Ver todos (N)» / «Ver menos» para filas que pasarían de una línea. */
+  const moreChip = (key, total) => `<button type="button" class="chip chip--more" data-action="toggle-more" data-key="${key}" aria-expanded="${Boolean(S.expanded[key])}">${
+    S.expanded[key] ? 'Ver menos' : `Ver todos (${total})`}</button>`;
+
+  /** Lista recortada: los primeros `max` y, si está seleccionado uno de los ocultos, también ese. */
+  function limitList(list, key, max, isSelected) {
+    if (S.expanded[key] || list.length <= max) return list;
+    const head = list.slice(0, max);
+    const picked = list.slice(max).filter(isSelected);
+    return head.concat(picked);
+  }
+
+  // En el móvil caben menos por línea
+  const peopleMax = () => (window.innerWidth < 640 ? 6 : 12);
   function renderPersonChips() {
     const container = document.getElementById('personFilterChips');
+    const names = store.allKnownNames();
     let html = chip('Todos', { pressed: S.person === '', attrs: 'data-action="filter-person" data-value=""' });
-    store.allKnownNames().forEach((name) => {
+    limitList(names, 'people', peopleMax(), (n) => U.same(S.person, n)).forEach((name) => {
       html += chip(`@${esc(name)}`, {
         pressed: U.same(S.person, name), attrs: `data-action="filter-person" data-value="${esc(name)}"`,
       });
     });
+    if (names.length > peopleMax()) html += moreChip('people', names.length);
     container.innerHTML = html;
   }
 

@@ -29,6 +29,7 @@
     query: '',
     sort: 'newest',
     media: 'all', // all | image | video
+    expanded: {}, // filas de chips desplegadas con «Ver todos»
 
     /* Repositorio y perfiles */
     repoType: 'all',
