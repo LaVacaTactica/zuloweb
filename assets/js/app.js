@@ -246,7 +246,7 @@
     const idx = S.pins.findIndex((p) => p.id === id);
     if (idx === -1) return;
     const pin = S.pins[idx];
-    const keys = [pin.driveId, pin.rawFileName, pin.title].filter(Boolean);
+    const keys = drive.metaKeys(pin.driveId, pin.rawFileName, pin.title);
     markDeleted(keys);
     S.pins.splice(idx, 1);
     if (S.openPinId === id) ui.closeDialog('pinDetailModal');
@@ -259,7 +259,7 @@
     const idx = S.files.findIndex((f) => f.id === id);
     if (idx === -1) return;
     const file = S.files[idx];
-    const keys = [file.driveId, file.rawFileName, file.title].filter(Boolean);
+    const keys = drive.metaKeys(file.driveId, file.rawFileName, file.title);
     markDeleted(keys);
     S.files.splice(idx, 1);
     ui.renderAll();
@@ -278,12 +278,12 @@
     const touched = [ADMIN];
     if (withContent) {
       S.pins.filter((p) => U.same(p.author?.name, name)).forEach((pin) => {
-        const keys = [pin.driveId, pin.rawFileName, pin.title].filter(Boolean);
+        const keys = drive.metaKeys(pin.driveId, pin.rawFileName, pin.title);
         markDeleted(keys); touched.push(...keys);
       });
       S.pins = S.pins.filter((p) => !U.same(p.author?.name, name));
       S.files.filter((f) => U.same(f.author, name)).forEach((file) => {
-        const keys = [file.driveId, file.rawFileName, file.title].filter(Boolean);
+        const keys = drive.metaKeys(file.driveId, file.rawFileName, file.title);
         markDeleted(keys); touched.push(...keys);
       });
       S.files = S.files.filter((f) => !U.same(f.author, name));
@@ -390,7 +390,7 @@
       file.author = store.isHiddenName(author) ? 'Grupo' : author;
     }
 
-    const keys = [file.driveId, file.rawFileName, file.title].filter(Boolean);
+    const keys = drive.metaKeys(file.driveId, file.rawFileName, file.title);
     keys.forEach((k) => {
       S.meta[k] = {
         ...(S.meta[k] || {}),

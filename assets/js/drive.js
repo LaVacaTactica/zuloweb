@@ -186,33 +186,36 @@
 
   /** Recoge los metadatos (likes, comentarios…) de un archivo probando todas sus claves. */
   function getMeta(driveId, rawName, cleanTitle) {
+    // Gana siempre la versión más reciente (y, a igualdad, la guardada con el id de Drive).
+    // Antes se mezclaban en un orden fijo y la clave del título original pisaba los cambios.
+    const found = [driveId, rawName, cleanTitle]
+      .filter(Boolean)
+      .map((key, i) => ({ m: S.meta[key], i }))
+      .filter((c) => c.m && typeof c.m === 'object')
+      .sort((a, b) => ((Number(a.m.updatedAt) || 0) - (Number(b.m.updatedAt) || 0)) || (b.i - a.i));
+
     let combined = {};
     let likes = [];
     let comments = [];
-    let latest = 0;
-
-    [driveId, rawName, cleanTitle].filter(Boolean).forEach((key) => {
-      const m = S.meta[key];
-      if (!m) return;
-      const updated = Number(m.updatedAt) || 0;
-      if (updated >= latest) {
-        latest = updated;
-        if (Array.isArray(m.likes)) likes = m.likes;
-        if (Array.isArray(m.comments)) comments = m.comments;
-      } else {
-        if (!likes.length && Array.isArray(m.likes)) likes = m.likes;
-        if (!comments.length && Array.isArray(m.comments)) comments = m.comments;
-      }
+    found.forEach(({ m }) => {
       combined = { ...combined, ...m };
+      if (Array.isArray(m.likes)) likes = m.likes;
+      if (Array.isArray(m.comments)) comments = m.comments;
     });
     combined.likes = likes;
     combined.comments = comments;
     return combined;
   }
 
+  /** Todas las claves bajo las que puede haber datos de un archivo (también la del título original). */
+  function metaKeys(driveId, rawName, title) {
+    const original = rawName ? rawName.replace(/\.[^/.]+$/, '') : '';
+    return U.uniq([driveId, rawName, original, title].filter(Boolean));
+  }
+
   /** Persiste los metadatos de una foto bajo todas sus claves y sube la base de datos. */
   async function savePinMeta(pin) {
-    const keys = [pin.driveId, pin.rawFileName, pin.title].filter(Boolean);
+    const keys = metaKeys(pin.driveId, pin.rawFileName, pin.title);
     if (!keys.length) return;
     const primary = pin.driveId || pin.rawFileName || pin.title;
     const record = {
@@ -577,7 +580,7 @@
   }
 
   ZW.drive = {
-    thumbnailUrl, embedUrl, downloadUrl, videoStreamUrl, VIDEO_PLACEHOLDER,
+    metaKeys, thumbnailUrl, embedUrl, downloadUrl, videoStreamUrl, VIDEO_PLACEHOLDER,
     handleImgError, pushDb, savePinMeta, getMeta, sync,
     blobToBase64, uploadViaBridge, upload, download, api,
   };
