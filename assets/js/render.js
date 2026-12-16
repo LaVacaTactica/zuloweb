@@ -288,18 +288,41 @@
    * y permite saber cuándo termina); si el navegador no puede, usa el reproductor de Drive.
    */
   function mountVideo(container, pin, opts = {}) {
-    const { autoplay = true, onEnded, onFallback, className = 'viewer__video' } = opts;
+    const { autoplay = true, onEnded, onFallback, loop = false, className = 'viewer__video' } = opts;
     const poster = store.pinImageUrl(pin);
     const sources = [pin.localVideoUrl, ...(pin.driveId ? ZW.drive.mediaSources(pin.driveId) : [])].filter(Boolean);
+    const reasons = [];
     let idx = 0;
 
-    const useDriveFrame = () => {
+    /** Pregunta a Google por qué no se pudo leer el vídeo (clave mal restringida, API sin activar…). */
+    async function explain(url) {
+      if (!url || !url.includes('googleapis.com')) return;
+      try {
+        const res = await fetch(url, { headers: { Range: 'bytes=0-1' } });
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          reasons.push(`Google: ${(data && data.error && data.error.message) || `error ${res.status}`}`);
+        } else {
+          reasons.push(`el navegador no pudo abrir el vídeo (${res.headers.get('content-type') || 'tipo desconocido'})`);
+        }
+      } catch (e) { reasons.push('no se pudo conectar con la API de Drive'); }
+    }
+
+    const useDriveFrame = async () => {
       if (!pin.driveId) { container.innerHTML = '<p class="viewer__note">No se puede reproducir este vídeo.</p>'; return; }
       const recent = Date.now() - (Number(pin.createdAt) || 0) < 60 * 60 * 1000;
+      if (!C.driveApiKey) reasons.push('falta la clave de la API de Drive');
       container.innerHTML = `
         <div class="video-frame ${className}"><iframe src="${esc(ZW.drive.embedUrl(pin.driveId))}" title="${esc(pin.title)}" allow="autoplay; fullscreen" allowfullscreen></iframe></div>
-        ${recent ? '<p class="viewer__note">¿No se reproduce? Drive tarda unos minutos en preparar los vídeos recién subidos.</p>' : ''}`;
+        ${recent ? '<p class="viewer__note">¿No se reproduce? Drive tarda unos minutos en preparar los vídeos recién subidos.</p>' : ''}
+        <p class="viewer__note viewer__note--why" hidden></p>`;
       if (onFallback) onFallback();
+      if (reasons.length) {
+        console.warn('[ZuloWeb] Reproductor de Drive porque:', reasons.join(' · '));
+        const why = container.querySelector('.viewer__note--why');
+        why.textContent = `Reproductor de Drive · ${reasons.join(' · ')}`;
+        show(why, true);
+      }
     };
 
     const video = document.createElement('video');
@@ -307,15 +330,18 @@
     video.controls = true;
     video.playsInline = true;
     video.preload = 'metadata';
+    video.loop = loop && !onEnded;
     if (poster && !poster.startsWith('https://drive.google.com/thumbnail')) video.poster = poster;
-    video.addEventListener('error', () => {
+    video.addEventListener('error', async () => {
+      const failed = sources[idx];
+      if (failed && failed.includes('googleapis.com')) await explain(failed);
       idx += 1;
       if (idx < sources.length) { video.src = sources[idx]; if (autoplay) video.play().catch(() => {}); }
       else useDriveFrame();
     });
     if (onEnded) video.addEventListener('ended', onEnded);
-    // Al acabar, vuelve al principio (con su portada) en vez de quedarse en negro
-    else video.addEventListener('ended', () => { video.pause(); video.currentTime = 0; });
+    // Sin bucle: al acabar vuelve al principio (con su portada) en vez de quedarse en negro
+    else if (!video.loop) video.addEventListener('ended', () => { video.pause(); video.currentTime = 0; });
     container.innerHTML = '';
     if (!sources.length) { useDriveFrame(); return null; }
     container.appendChild(video);
@@ -426,7 +452,7 @@
     const setRatio = (w, h) => { if (w && h) stage.style.setProperty('--media-ratio', Math.min(2, h / w).toFixed(4)); };
     stage.style.setProperty('--media-ratio', store.isVideo(pin) ? '0.5625' : '1');
     if (store.isVideo(pin)) {
-      const v = mountVideo(media, pin, { onFallback: () => setRatio(16, 9) });
+      const v = mountVideo(media, pin, { loop: true, onFallback: () => setRatio(16, 9) });
       if (v) v.addEventListener('loadedmetadata', () => setRatio(v.videoWidth, v.videoHeight));
     } else {
       media.innerHTML = `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;

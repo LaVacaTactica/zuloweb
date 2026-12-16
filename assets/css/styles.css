@@ -1080,3 +1080,4 @@ video.dropzone__preview { width: 100%; background: #000; }
   .sheet--player .sheet__foot { flex-wrap: wrap; }
 }
 a.btn { text-decoration: none; }
+.viewer__note--why { font-size: 0.72rem; opacity: 0.8; overflow-wrap: anywhere; }
