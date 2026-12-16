@@ -38,7 +38,7 @@ ZW.config = Object.freeze({
    * compartidos con enlace, y en Google Cloud se limita a esta web (lavacatactica.github.io).
    * Sin ella, en iPhone se usa el reproductor de Drive incrustado.
    */
-  driveApiKey: '',
+  driveApiKey: 'AIzaSyDJhjz7fnIts6E0fAbTlsH8gDv8vIKZzpc',
   /** Duración máxima de un vídeo en la galería (los largos van al repositorio). */
   galleryVideoMaxSeconds: 180,
 });
