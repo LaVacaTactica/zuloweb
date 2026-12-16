@@ -10,12 +10,12 @@
   <meta name="description" content="Archivo privado de los Zulo Awards: fotos, vídeos, presentaciones y recuerdos del grupo.">
   <title>Zulo Awards · Archivo del grupo</title>
 
-  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=22">
+  <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg?v=29">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <link rel="stylesheet" href="assets/css/styles.css?v=22">
+  <link rel="stylesheet" href="assets/css/styles.css?v=29">
 </head>
 <body>
   <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -168,19 +168,14 @@
         <div class="toolbar__row">
           <label class="search">
             <i class="fa-solid fa-magnifying-glass search__icon" aria-hidden="true"></i>
-            <input type="search" id="searchInput" class="input input--icon" placeholder="Buscar por título, persona, categoría…" autocomplete="off">
+            <input type="search" id="searchInput" class="input input--icon" placeholder="Buscar recuerdos…" autocomplete="off">
             <button type="button" id="clearSearchBtn" class="search__clear" aria-label="Borrar búsqueda" hidden><i class="fa-solid fa-xmark"></i></button>
           </label>
           <div class="toolbar__selects">
-            <div id="mediaFilter" class="segmented" role="group" aria-label="Tipo de recuerdo" hidden>
-              <button type="button" data-action="filter-media" data-value="all" aria-pressed="true">Todo</button>
-              <button type="button" data-action="filter-media" data-value="image" aria-pressed="false"><i class="fa-regular fa-image" aria-hidden="true"></i> Fotos</button>
-              <button type="button" data-action="filter-media" data-value="video" aria-pressed="false"><i class="fa-solid fa-play" aria-hidden="true"></i> Vídeos</button>
-            </div>
-            <label class="select">
-              <span class="sr-only">Año</span>
-              <select id="yearSelect"><option value="all">Todos los años</option></select>
-            </label>
+            <button type="button" id="openFiltersBtn" class="btn btn--outline btn--filters" aria-haspopup="dialog">
+              <i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Filtros</span>
+              <span id="filtersCountBadge" class="btn__badge" hidden>0</span>
+            </button>
             <label class="select">
               <span class="sr-only">Ordenar por</span>
               <select id="sortSelect">
@@ -193,12 +188,8 @@
           </div>
         </div>
 
-        <div id="categoryPills" class="chips chips--wrap" role="group" aria-label="Categorías"></div>
-
-        <div class="toolbar__people">
-          <span class="toolbar__label"><i class="fa-solid fa-user-tag" aria-hidden="true"></i> En la foto</span>
-          <div id="personFilterChips" class="chips chips--small chips--wrap" role="group" aria-label="Filtrar por persona"></div>
-        </div>
+        <!-- Solo aparece con filtros puestos: cada uno se quita con su × -->
+        <div id="activeFilters" class="active-filters" aria-label="Filtros activos" hidden></div>
       </div>
 
       <div id="drivePermissionBanner" class="alert alert--info" hidden>
@@ -261,7 +252,7 @@
       </div>
 
       <div class="toolbar toolbar--flat">
-        <div id="repoFolderTabs" class="chips" role="group" aria-label="Tipo de archivo"></div>
+        <div id="repoFolderTabs" class="chips chips--wrap" role="group" aria-label="Tipo de archivo"></div>
         <div class="toolbar__row toolbar__row--end">
           <label class="search search--compact">
             <i class="fa-solid fa-magnifying-glass search__icon" aria-hidden="true"></i>
@@ -293,6 +284,8 @@
       </div>
 
       <div id="membersDirectoryBar" class="members"></div>
+      <!-- En el móvil: un botón que abre la lista con buscador -->
+      <button type="button" id="memberPickerBtn" class="member-picker" aria-haspopup="dialog"></button>
 
       <article class="profile">
         <div class="profile__main">
@@ -345,6 +338,73 @@
        ===================================================================== -->
 
   <!-- Visor de foto -->
+  <!-- ======================= Filtros de la galería ======================= -->
+  <dialog id="filtersModal" class="modal modal--filters" aria-labelledby="filtersTitle">
+    <div class="sheet sheet--lg sheet--filters">
+      <header class="sheet__head">
+        <div class="sheet__headtext">
+          <h2 id="filtersTitle" class="sheet__title">Filtros</h2>
+          <p class="sheet__sub">Los cambios se aplican al momento.</p>
+        </div>
+        <button type="button" class="btn btn--ghost btn--icon" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </header>
+
+      <div class="filters">
+        <section id="filterMediaSection" class="filters__group" hidden>
+          <h3 class="filters__label">Tipo</h3>
+          <div id="mediaFilter" class="segmented" role="group" aria-label="Tipo de recuerdo">
+            <button type="button" data-action="filter-media" data-value="all" aria-pressed="true">Todo</button>
+            <button type="button" data-action="filter-media" data-value="image" aria-pressed="false"><i class="fa-regular fa-image" aria-hidden="true"></i> Fotos</button>
+            <button type="button" data-action="filter-media" data-value="video" aria-pressed="false"><i class="fa-solid fa-play" aria-hidden="true"></i> Vídeos</button>
+          </div>
+        </section>
+
+        <section class="filters__group">
+          <h3 class="filters__label">Categoría</h3>
+          <div id="categoryPills" class="chips chips--wrap" role="group" aria-label="Categorías"></div>
+        </section>
+
+        <section class="filters__group">
+          <h3 class="filters__label">Quién sale</h3>
+          <label class="search search--sm">
+            <i class="fa-solid fa-magnifying-glass search__icon" aria-hidden="true"></i>
+            <input type="search" id="personFilterSearch" class="input input--icon" placeholder="Buscar persona…" autocomplete="off">
+          </label>
+          <div id="personFilterChips" class="person-list" role="listbox" aria-label="Filtrar por persona"></div>
+        </section>
+
+        <section id="filterYearSection" class="filters__group" hidden>
+          <h3 class="filters__label">Año</h3>
+          <div id="yearFilterChips" class="chips chips--wrap" role="group" aria-label="Año"></div>
+        </section>
+      </div>
+
+      <footer class="sheet__foot sheet__foot--split filters__foot">
+        <button type="button" id="clearFiltersBtn" class="btn btn--ghost">Quitar filtros</button>
+        <button type="button" id="applyFiltersBtn" class="btn btn--gold" data-close-dialog>Ver resultados</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="memberPickerModal" class="modal modal--filters" aria-labelledby="memberPickerTitle">
+    <div class="sheet sheet--filters">
+      <header class="sheet__head">
+        <div class="sheet__headtext">
+          <h2 id="memberPickerTitle" class="sheet__title">Miembros</h2>
+          <p class="sheet__sub">Elige a quién quieres ver.</p>
+        </div>
+        <button type="button" class="btn btn--ghost btn--icon" data-close-dialog aria-label="Cerrar"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </header>
+      <div class="filters">
+        <label class="search search--sm">
+          <i class="fa-solid fa-magnifying-glass search__icon" aria-hidden="true"></i>
+          <input type="search" id="memberPickerSearch" class="input input--icon" placeholder="Buscar miembro…" autocomplete="off">
+        </label>
+        <div id="memberPickerList" class="person-list person-list--tall" role="listbox" aria-label="Miembros"></div>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="pinDetailModal" class="modal modal--viewer" aria-labelledby="modalPinTitle">
     <div class="viewer">
       <div class="viewer__stage">
@@ -379,6 +439,7 @@
           </div>
           <h2 id="modalPinTitle" class="viewer__title">Título</h2>
           <p id="modalPinDescription" class="viewer__desc"></p>
+          <button type="button" id="modalDescToggle" class="link-btn" hidden>Ver más</button>
 
           <section id="modalPeopleSection" class="viewer__block" hidden>
             <h3 class="eyebrow">En la foto</h3>
@@ -855,11 +916,11 @@
     <span id="toastMessage"></span>
   </div>
 
-  <script src="assets/js/config.js?v=22"></script>
-  <script src="assets/js/util.js?v=22"></script>
-  <script src="assets/js/state.js?v=22"></script>
-  <script src="assets/js/drive.js?v=22"></script>
-  <script src="assets/js/render.js?v=22"></script>
-  <script src="assets/js/app.js?v=22"></script>
+  <script src="assets/js/config.js?v=29"></script>
+  <script src="assets/js/util.js?v=29"></script>
+  <script src="assets/js/state.js?v=29"></script>
+  <script src="assets/js/drive.js?v=29"></script>
+  <script src="assets/js/render.js?v=29"></script>
+  <script src="assets/js/app.js?v=29"></script>
 </body>
 </html>

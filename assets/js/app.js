@@ -1223,19 +1223,34 @@
     'download-pin': (el) => downloadPin(el.dataset.id),
     'open-profile': (el) => openProfile(el.dataset.name),
     'inspect-member': (el) => { S.inspected = el.dataset.name; ui.renderProfile(); },
+    'pick-member': (el) => {
+      S.inspected = el.dataset.name;
+      ui.closeDialog('memberPickerModal');
+      ui.renderProfile();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
 
     'date-precision': (el) => datePicker.switchPrecision(el.dataset.target, el.dataset.value),
-    'filter-media': (el) => { S.media = el.dataset.value; ui.renderWall(); },
-    'filter-category': (el) => { S.category = el.dataset.value; ui.renderCategoryPills(); ui.renderWall(); },
+    'filter-media': (el) => { S.media = el.dataset.value; ui.renderFilters(); ui.renderWall(); },
+    'filter-category': (el) => { S.category = el.dataset.value; ui.renderFilters(); ui.renderWall(); },
     'filter-person': (el) => {
       const v = el.dataset.value;
-      S.person = U.same(S.person, v) ? '' : v;
-      ui.renderPersonChips(); ui.renderWall();
+      S.person = v && U.same(S.person, v) ? '' : v;
+      ui.renderFilters(); ui.renderWall();
     },
-    'toggle-more': (el) => {
+    'filter-year': (el) => { S.year = el.dataset.value; ui.renderFilters(); ui.renderWall(); },
+    'clear-filter': (el) => {
       const k = el.dataset.key;
-      S.expanded[k] = !S.expanded[k];
-      if (k === 'people') ui.renderPersonChips(); else ui.renderCategoryPills();
+      if (k === 'media' || k === 'all') S.media = 'all';
+      if (k === 'category' || k === 'all') S.category = 'all';
+      if (k === 'person' || k === 'all') S.person = '';
+      if (k === 'year' || k === 'all') S.year = 'all';
+      ui.renderFilters(); ui.renderWall();
+    },
+    'toggle-likers': () => {
+      S.likesExpanded = !S.likesExpanded;
+      const pin = store.pinById(S.openPinId);
+      if (pin) ui.updateLikesUI(pin);
     },
     'toggle-viewer-people': () => {
       S.peopleExpanded = !S.peopleExpanded;
@@ -1245,7 +1260,7 @@
     'filter-person-from-viewer': (el) => {
       S.person = el.dataset.value;
       ui.closeDialog('pinDetailModal');
-      ui.renderPersonChips(); ui.renderWall();
+      ui.renderFilters(); ui.renderWall();
       toast(`Mostrando fotos donde sale @${S.person}`, 'fa-user-tag');
     },
     'filter-repo-type': (el) => { S.repoType = el.dataset.value; ui.renderRepoTabs(); ui.renderRepoFiles(); },
@@ -1413,11 +1428,33 @@
       search.value = ''; S.query = ''; show(byId('clearSearchBtn'), false); ui.renderWall(); search.focus();
     });
     byId('sortSelect').addEventListener('change', (e) => { S.sort = e.target.value; ui.renderWall(); });
-    byId('yearSelect').addEventListener('change', (e) => { S.year = e.target.value; ui.renderWall(); });
     byId('resetFiltersBtn').addEventListener('click', () => {
       S.category = 'all'; S.person = ''; S.query = ''; S.year = 'all'; S.media = 'all';
       search.value = ''; show(byId('clearSearchBtn'), false);
-      ui.renderCategoryPills(); ui.renderPersonChips(); ui.renderYearSelect(); ui.renderWall();
+      ui.renderFilters(); ui.renderWall();
+    });
+
+    // Panel de filtros
+    byId('openFiltersBtn').addEventListener('click', () => {
+      byId('personFilterSearch').value = '';
+      ui.renderFilters();
+      ui.openDialog('filtersModal');
+    });
+    byId('personFilterSearch').addEventListener('input', () => ui.renderPersonChips());
+    byId('memberPickerBtn').addEventListener('click', () => {
+      byId('memberPickerSearch').value = '';
+      ui.renderMemberPicker();
+      ui.openDialog('memberPickerModal');
+    });
+    byId('memberPickerSearch').addEventListener('input', () => ui.renderMemberPicker());
+    byId('modalDescToggle').addEventListener('click', (e) => {
+      const desc = byId('modalPinDescription');
+      const clamped = desc.classList.toggle('is-clamped');
+      e.currentTarget.textContent = clamped ? 'Ver más' : 'Ver menos';
+    });
+    byId('clearFiltersBtn').addEventListener('click', () => {
+      S.category = 'all'; S.person = ''; S.year = 'all'; S.media = 'all';
+      ui.renderFilters(); ui.renderWall();
     });
     byId('startSlideshowBtn').addEventListener('click', startSlideshow);
 

@@ -85,67 +85,93 @@
   const chip = (label, { pressed, attrs = '', extra = '' }) =>
     `<button type="button" class="chip${extra ? ` ${extra}` : ''}" aria-pressed="${pressed}" ${attrs}>${label}</button>`;
 
+  /* ---------- Filtros (panel «Filtros» y filtros activos) ---------- */
+
   function renderCategoryPills() {
     const container = document.getElementById('categoryPills');
-    const admin = store.isSuperAdmin();
     let html = chip(`<i class="fa-solid fa-border-all" aria-hidden="true"></i> ${U.GENERAL}`, {
       pressed: S.category === 'all', attrs: 'data-action="filter-category" data-value="all"',
     });
-
-    const cats = store.allCategories();
-    limitList(cats, 'categories', 8, (c) => U.same(S.category, c)).forEach((cat) => {
-      const selected = U.same(S.category, cat);
-      html += `
-        <span class="chip-group${selected ? ' is-pressed' : ''}">
-          ${chip(`<span class="chip__hash">#</span>${esc(cat)}`, {
-            pressed: selected, attrs: `data-action="filter-category" data-value="${esc(cat)}"`, extra: 'chip--bare',
-          })}
-          ${admin ? `<button type="button" class="chip-group__del" data-action="request-delete" data-type="category" data-id="${esc(cat)}" title="Borrar categoría #${esc(cat)}" aria-label="Borrar categoría ${esc(cat)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>` : ''}
-        </span>`;
+    store.allCategories().forEach((cat) => {
+      html += chip(`<span class="chip__hash">#</span><span class="chip__text">${esc(cat)}</span>`, {
+        pressed: U.same(S.category, cat), attrs: `data-action="filter-category" data-value="${esc(cat)}"`,
+      });
     });
-
     html += chip('<i class="fa-solid fa-heart" aria-hidden="true"></i> Mis favoritos', {
       pressed: S.category === 'liked', attrs: 'data-action="filter-category" data-value="liked"',
     });
-    if (cats.length > 8) html += moreChip('categories', cats.length);
     container.innerHTML = html;
   }
 
-  /** Botón «Ver todos (N)» / «Ver menos» para filas que pasarían de una línea. */
-  const moreChip = (key, total) => `<button type="button" class="chip chip--more" data-action="toggle-more" data-key="${key}" aria-expanded="${Boolean(S.expanded[key])}">${
-    S.expanded[key] ? 'Ver menos' : `Ver todos (${total})`}</button>`;
-
-  /** Lista recortada: los primeros `max` y, si está seleccionado uno de los ocultos, también ese. */
-  function limitList(list, key, max, isSelected) {
-    if (S.expanded[key] || list.length <= max) return list;
-    const head = list.slice(0, max);
-    const picked = list.slice(max).filter(isSelected);
-    return head.concat(picked);
-  }
-
-  // En el móvil caben menos por línea
-  const peopleMax = () => (window.innerWidth < 640 ? 6 : 12);
+  /** Lista de personas con buscador, avatar y cuántas fotos tiene cada una. */
   function renderPersonChips() {
     const container = document.getElementById('personFilterChips');
-    const names = store.allKnownNames();
-    let html = chip('Todos', { pressed: S.person === '', attrs: 'data-action="filter-person" data-value=""' });
-    limitList(names, 'people', peopleMax(), (n) => U.same(S.person, n)).forEach((name) => {
-      html += chip(`@${esc(name)}`, {
-        pressed: U.same(S.person, name), attrs: `data-action="filter-person" data-value="${esc(name)}"`,
-      });
-    });
-    if (names.length > peopleMax()) html += moreChip('people', names.length);
+    const q = U.norm(document.getElementById('personFilterSearch').value || '');
+    const counts = {};
+    S.pins.forEach((p) => (p.peopleInPhoto || []).forEach((n) => { const k = U.norm(n); counts[k] = (counts[k] || 0) + 1; }));
+    const names = store.allKnownNames()
+      .filter((n) => !q || U.norm(n).includes(q))
+      .sort((x, y) => (counts[U.norm(y)] || 0) - (counts[U.norm(x)] || 0) || x.localeCompare(y, 'es'));
+    const row = (name, label, count, selected, avatar) => `
+      <button type="button" class="person-row" role="option" aria-selected="${selected}" data-action="filter-person" data-value="${esc(name)}">
+        ${avatar ? `<img class="avatar avatar--sm" src="${esc(avatar)}" alt="" referrerpolicy="no-referrer">` : '<span class="person-row__any"><i class="fa-solid fa-users" aria-hidden="true"></i></span>'}
+        <span class="person-row__name">${label}</span>
+        ${count !== null ? `<span class="person-row__count">${count} ${count === 1 ? 'foto' : 'fotos'}</span>` : ''}
+        <i class="fa-solid fa-check person-row__check" aria-hidden="true"></i>
+      </button>`;
+    let html = q ? '' : row('', 'Cualquiera', null, S.person === '', null);
+    html += names.map((n) => row(n, `@${esc(n)}`, counts[U.norm(n)] || 0, U.same(S.person, n), store.avatarFor(n))).join('');
+    if (!html) html = '<p class="person-list__empty">Nadie con ese nombre.</p>';
     container.innerHTML = html;
   }
 
   function renderYearSelect() {
-    const select = document.getElementById('yearSelect');
     const years = store.availableYears();
-    select.innerHTML = '<option value="all">Todos los años</option>' +
-      years.map((y) => `<option value="${y}">${y}</option>`).join('');
     if (S.year !== 'all' && !years.includes(Number(S.year))) S.year = 'all';
-    select.value = S.year;
-    show(select.closest('.select'), years.length > 0);
+    show(document.getElementById('filterYearSection'), years.length > 1 || S.year !== 'all');
+    document.getElementById('yearFilterChips').innerHTML =
+      chip('Todos', { pressed: S.year === 'all', attrs: 'data-action="filter-year" data-value="all"' }) +
+      years.map((y) => chip(String(y), { pressed: String(S.year) === String(y), attrs: `data-action="filter-year" data-value="${y}"` })).join('');
+  }
+
+  /** Cuántos filtros hay puestos (sin contar la búsqueda ni el orden). */
+  function activeFilterCount() {
+    return [S.category !== 'all', Boolean(S.person), S.year !== 'all', S.media !== 'all'].filter(Boolean).length;
+  }
+
+  /** Bajo el buscador: solo los filtros puestos, cada uno con su ×. */
+  function renderActiveFilters() {
+    const box = document.getElementById('activeFilters');
+    const items = [];
+    const tag = (icon, label, key) => `
+      <button type="button" class="filter-tag" data-action="clear-filter" data-key="${key}" aria-label="Quitar filtro ${esc(label.replace(/<[^>]+>/g, ''))}">
+        <i class="${icon}" aria-hidden="true"></i><span class="filter-tag__text">${label}</span><i class="fa-solid fa-xmark filter-tag__x" aria-hidden="true"></i>
+      </button>`;
+    if (S.media !== 'all') items.push(tag(S.media === 'video' ? 'fa-solid fa-play' : 'fa-regular fa-image', S.media === 'video' ? 'Vídeos' : 'Fotos', 'media'));
+    if (S.category === 'liked') items.push(tag('fa-solid fa-heart', 'Mis favoritos', 'category'));
+    else if (S.category !== 'all') items.push(tag('fa-solid fa-hashtag', esc(S.category), 'category'));
+    if (S.person) items.push(tag('fa-solid fa-user', `@${esc(S.person)}`, 'person'));
+    if (S.year !== 'all') items.push(tag('fa-regular fa-calendar', esc(String(S.year)), 'year'));
+    if (items.length > 1) items.push('<button type="button" class="filter-tag filter-tag--clear" data-action="clear-filter" data-key="all">Quitar todos</button>');
+    box.innerHTML = items.join('');
+    show(box, items.length > 0);
+
+    const n = activeFilterCount();
+    const badge = document.getElementById('filtersCountBadge');
+    badge.textContent = String(n);
+    show(badge, n > 0);
+    document.getElementById('openFiltersBtn').classList.toggle('is-active', n > 0);
+    document.getElementById('clearFiltersBtn').disabled = n === 0;
+    const results = store.filteredPins().length;
+    document.getElementById('applyFiltersBtn').textContent = results ? `Ver ${results} ${results === 1 ? 'recuerdo' : 'recuerdos'}` : 'Sin resultados';
+  }
+
+  /** Repinta el panel de filtros (si está abierto) y los filtros activos. */
+  function renderFilters() {
+    renderCategoryPills();
+    renderPersonChips();
+    renderYearSelect();
+    renderActiveFilters();
   }
 
   /* ---------- Galería (muro de fotos) ---------- */
@@ -173,7 +199,7 @@
             <img class="avatar avatar--xs" src="${esc(store.avatarFor(authorName))}" alt="" referrerpolicy="no-referrer">
             <span>@${esc(authorName)}</span>
           </button>
-          ${pin.category ? `<span class="pill pill--tag">#${esc(pin.category)}</span>` : ''}
+          ${pin.category ? `<span class="pill pill--tag" title="#${esc(pin.category)}"><span class="pill__text">#${esc(pin.category)}</span></span>` : ''}
         </div>
         <div class="tile__bottom">
           <h3 class="tile__title">${esc(pin.title)}</h3>
@@ -224,6 +250,7 @@
     ].filter(Boolean).join(' y ');
     status.textContent = filtering ? `Mostrando ${list.length} de ${total} recuerdos` : `${summary} guardados`;
     renderMediaFilter(videos > 0);
+    renderActiveFilters();
     document.getElementById('startSlideshowBtn').disabled = list.length === 0;
 
     if (!list.length) {
@@ -231,6 +258,9 @@
       show(empty, true);
       document.querySelector('#emptyWallState .empty__title').textContent =
         filtering ? 'Ninguna foto coincide' : 'Aún no hay fotos aquí';
+      document.querySelector('#emptyWallState .empty__text').textContent = filtering
+        ? 'Prueba a quitar algún filtro o a buscar otra cosa.'
+        : 'Sube la primera fotografía o sincroniza con la carpeta de Google Drive.';
       show(resetBtn, filtering);
       show(document.getElementById('emptyUploadFirstPinBtn'), !filtering);
       return;
@@ -249,7 +279,7 @@
     const box = document.getElementById('mediaFilter');
     if (!box) return;
     if (!hasVideos && S.media !== 'all') S.media = 'all';
-    show(box, hasVideos);
+    show(document.getElementById('filterMediaSection'), hasVideos);
     $$('button', box).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.value === S.media)));
   }
 
@@ -340,10 +370,18 @@
     U.setText('modalLikeCount', pin.likes.length);
 
     const box = document.getElementById('modalLikedByText');
+    // Como en Instagram: «Le gusta a @Ana, @Luis y 18 más» (pulsando se ven todos)
+    const SHOWN = 3;
+    if (S.likesExpandedFor !== pin.id) S.likesExpanded = false;
+    S.likesExpandedFor = pin.id;
+    const names = S.likesExpanded ? pin.likes : pin.likes.slice(0, SHOWN);
+    const rest = pin.likes.length - names.length;
     box.innerHTML = pin.likes.length === 0
       ? '<span class="muted">Sé la primera persona en dar Me gusta</span>'
-      : `<span class="muted">Le gusta a</span> ${pin.likes.map((user) =>
-        `<button type="button" class="chip chip--rose chip--small" data-action="open-profile" data-name="${esc(user)}">@${esc(user)}</button>`).join('')}`;
+      : `<span class="muted">Le gusta a</span> ${names.map((user) =>
+        `<button type="button" class="chip chip--rose chip--small" data-action="open-profile" data-name="${esc(user)}">@${esc(user)}</button>`).join('')}${
+        rest > 0 ? `<button type="button" class="link-btn link-btn--inline" data-action="toggle-likers">y ${rest} más</button>` : ''}${
+        S.likesExpanded && pin.likes.length > SHOWN ? '<button type="button" class="link-btn link-btn--inline" data-action="toggle-likers">ver menos</button>' : ''}`;
   }
 
   function renderComments(pin) {
@@ -412,6 +450,12 @@
     U.setText('modalPinTime', ev && uploaded ? `Subido ${/^\d/.test(uploaded) ? 'el ' : ''}${uploaded.charAt(0).toLowerCase()}${uploaded.slice(1)}` : uploaded);
     U.setText('modalPinTitle', pin.title);
     U.setText('modalPinDescription', pin.description);
+    // Descripciones largas: recortadas a unas líneas con «Ver más»
+    const desc = document.getElementById('modalPinDescription');
+    const descToggle = document.getElementById('modalDescToggle');
+    desc.classList.add('is-clamped');
+    descToggle.textContent = 'Ver más';
+    requestAnimationFrame(() => show(descToggle, desc.scrollHeight > desc.clientHeight + 2));
     renderPeopleTags(pin);
     updateLikesUI(pin);
     renderComments(pin);
@@ -544,6 +588,34 @@
           </span>
         </button>`;
     }).join('');
+
+    // Móvil: botón con el miembro elegido que abre la lista completa
+    const current = names.find((n) => U.same(n, activeName)) || names[0];
+    const cPhotos = S.pins.filter((p) => U.same(p.author?.name, current)).length;
+    document.getElementById('memberPickerBtn').innerHTML = `
+      <img class="avatar avatar--md" src="${esc(store.avatarFor(current))}" alt="" referrerpolicy="no-referrer">
+      <span class="member__text"><small>Viendo a</small><strong>@${esc(current)}</strong></span>
+      <span class="member-picker__count">${names.length} miembros <i class="fa-solid fa-chevron-down" aria-hidden="true"></i></span>`;
+    renderMemberPicker();
+  }
+
+  function renderMemberPicker() {
+    const list = document.getElementById('memberPickerList');
+    const q = U.norm(document.getElementById('memberPickerSearch').value || '');
+    const names = store.allKnownNames();
+    if (S.user && !store.isSuperAdmin() && !names.some((n) => U.same(n, S.user.name))) names.unshift(S.user.name);
+    const rows = names.filter((n) => !q || U.norm(n).includes(q)).map((name) => {
+      const photos = S.pins.filter((p) => U.same(p.author?.name, name)).length;
+      const isMe = S.user && U.same(S.user.name, name);
+      return `
+        <button type="button" class="person-row" role="option" aria-selected="${U.same(S.inspected, name)}" data-action="pick-member" data-name="${esc(name)}">
+          <img class="avatar avatar--sm" src="${esc(store.avatarFor(name))}" alt="" referrerpolicy="no-referrer">
+          <span class="person-row__name">@${esc(name)}${isMe ? ' · tú' : ''}</span>
+          <span class="person-row__count">${photos} ${photos === 1 ? 'foto' : 'fotos'}</span>
+          <i class="fa-solid fa-check person-row__check" aria-hidden="true"></i>
+        </button>`;
+    }).join('');
+    list.innerHTML = rows || '<p class="person-list__empty">Nadie con ese nombre.</p>';
   }
 
   const PROFILE_TABS = ['photos', 'files', 'likes', 'comments'];
@@ -805,6 +877,7 @@
     renderCategoryPills();
     renderPersonChips();
     renderYearSelect();
+    renderActiveFilters();
     renderUploadPeople();
     renderWall();
     renderRepoTabs();
@@ -818,8 +891,8 @@
   ZW.ui = {
     openDialog, closeDialog, toast,
     updateCounters, updateHeader, setActiveTab,
-    renderCategoryPills, renderPersonChips, renderYearSelect, renderWall, markLoadedImages,
-    openPin, mountVideo, updateLikesUI, renderComments, renderPeopleTags, setViewerTools,
+    renderCategoryPills, renderPersonChips, renderYearSelect, renderFilters, renderActiveFilters, renderWall, markLoadedImages,
+    renderMemberPicker, openPin, mountVideo, updateLikesUI, renderComments, renderPeopleTags, setViewerTools,
     renderRepoTabs, renderRepoFiles, openRepoPlayer,
     renderProfile, switchProfileTab, renderUploadPeople, renderComboboxOptions,
     openEditPin, openEditFile, renderAdmin, requestDelete, renderAll, columnCount,
