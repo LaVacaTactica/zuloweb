@@ -15,6 +15,14 @@
   const downloadUrl = (id) => `https://drive.google.com/uc?export=download&id=${id}`;
   /** Archivo original servido por Drive: se reproduce en <video> sin esperar al procesado. */
   const videoStreamUrl = (id) => `https://drive.google.com/uc?export=download&id=${id}`;
+  /**
+   * Fuentes para <video>/<audio>, de mejor a peor. La API de Drive permite pedir el vídeo
+   * por trozos (lo que exige Safari en iPhone); el enlace de descarga normal no.
+   */
+  const mediaSources = (id) => [
+    C.driveApiKey ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media&key=${encodeURIComponent(C.driveApiKey)}` : null,
+    videoStreamUrl(id),
+  ].filter(Boolean);
 
   /** Portada genérica para vídeos sin fotograma (p. ej., formatos que el navegador no decodifica). */
   const VIDEO_PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
@@ -580,7 +588,7 @@
   }
 
   ZW.drive = {
-    metaKeys, thumbnailUrl, embedUrl, downloadUrl, videoStreamUrl, VIDEO_PLACEHOLDER,
+    metaKeys, thumbnailUrl, embedUrl, downloadUrl, videoStreamUrl, mediaSources, VIDEO_PLACEHOLDER,
     handleImgError, pushDb, savePinMeta, getMeta, sync,
     blobToBase64, uploadViaBridge, upload, download, api,
   };

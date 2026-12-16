@@ -32,6 +32,13 @@ ZW.config = Object.freeze({
   directUploadThreshold: 20 * 1024 * 1024,
   // Lo máximo que aguanta la subida clásica por el script (base64, límite ~50 MB de Apps Script).
   bridgeMaxBytes: 35 * 1024 * 1024,
+  /*
+   * Clave de la API de Google Drive (opcional, pero necesaria para que los vídeos se vean
+   * con el reproductor del propio móvil en iPhone/Safari). Solo sirve para leer archivos
+   * compartidos con enlace, y en Google Cloud se limita a esta web (lavacatactica.github.io).
+   * Sin ella, en iPhone se usa el reproductor de Drive incrustado.
+   */
+  driveApiKey: '',
   /** Duración máxima de un vídeo en la galería (los largos van al repositorio). */
   galleryVideoMaxSeconds: 180,
 });

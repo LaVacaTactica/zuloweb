@@ -290,7 +290,7 @@
   function mountVideo(container, pin, opts = {}) {
     const { autoplay = true, onEnded, onFallback, className = 'viewer__video' } = opts;
     const poster = store.pinImageUrl(pin);
-    const sources = [pin.localVideoUrl, pin.driveId ? ZW.drive.videoStreamUrl(pin.driveId) : null].filter(Boolean);
+    const sources = [pin.localVideoUrl, ...(pin.driveId ? ZW.drive.mediaSources(pin.driveId) : [])].filter(Boolean);
     let idx = 0;
 
     const useDriveFrame = () => {
@@ -314,6 +314,8 @@
       else useDriveFrame();
     });
     if (onEnded) video.addEventListener('ended', onEnded);
+    // Al acabar, vuelve al principio (con su portada) en vez de quedarse en negro
+    else video.addEventListener('ended', () => { video.pause(); video.currentTime = 0; });
     container.innerHTML = '';
     if (!sources.length) { useDriveFrame(); return null; }
     container.appendChild(video);
@@ -424,7 +426,7 @@
     const setRatio = (w, h) => { if (w && h) stage.style.setProperty('--media-ratio', Math.min(2, h / w).toFixed(4)); };
     stage.style.setProperty('--media-ratio', store.isVideo(pin) ? '0.5625' : '1');
     if (store.isVideo(pin)) {
-      const v = mountVideo(media, pin);
+      const v = mountVideo(media, pin, { onFallback: () => setRatio(16, 9) });
       if (v) v.addEventListener('loadedmetadata', () => setRatio(v.videoWidth, v.videoHeight));
     } else {
       media.innerHTML = `<img class="viewer__img" src="${esc(store.pinImageUrl(pin))}" alt="${esc(pin.title)}" referrerpolicy="no-referrer" data-drive-id="${esc(pin.driveId || '')}">`;
@@ -559,7 +561,7 @@
       // (archivo muy grande o formato raro), el de Drive en formato 16:9
       mountVideo(body, { driveId: file.driveId, title: file.title, createdAt: file.createdAt, mediaType: 'video' }, { className: 'player__video' });
     } else if (file.driveId && file.type === 'audio') {
-      body.innerHTML = `<div class="player__audio"><i class="fa-solid fa-compact-disc fa-spin" aria-hidden="true"></i><h3>${title}</h3><audio src="${esc(ZW.drive.videoStreamUrl(file.driveId))}" controls autoplay></audio></div>`;
+      body.innerHTML = `<div class="player__audio"><i class="fa-solid fa-compact-disc fa-spin" aria-hidden="true"></i><h3>${title}</h3><audio src="${esc(ZW.drive.mediaSources(file.driveId)[0])}" controls autoplay></audio></div>`;
       body.querySelector('audio').addEventListener('error', () => {
         body.className = 'player player--doc';
         body.innerHTML = `<iframe src="${esc(ZW.drive.embedUrl(file.driveId))}" allow="autoplay" title="${title}"></iframe>`;
